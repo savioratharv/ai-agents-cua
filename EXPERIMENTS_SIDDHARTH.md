@@ -793,3 +793,17 @@ Final start at approximately 21:04 UTC / 16:04 EST: verified watcher User=ubuntu
 ActiveState=active and RUNNER_ALIVE before GPU activation. Compact sync succeeds.
 Deadline shortened to 65 minutes to preserve infrastructure margin; controller
 shutdown remains independently armed. No scored results yet.
+
+### Running pilot checkpoint, 21:31 UTC / 16:31 EST
+
+8/24 attempts scored, four passes and four failures; no agent/evaluator errors.
+All arms pass 00fa; on 0326 only holo_probe passes; guarded/inspect fail 04d
+(probe still running). This is incomplete and not a method ranking. Recorded
+physical API lower bound $0.79287 includes in-progress attempts.
+See ROUTING_INSPECT_PILOT_RESULTS.md and committed partial summary.
+
+Post-run watcher now schedules a three-minute systemd timer for shutdown-now,
+instead of shutdown +3 (which immediately blocks new SSH logins). Final-copy
+access remains open until actual shutdown. GPU/workers still stop immediately;
+absolute run deadline is 22:09 UTC / 17:09 EST, slightly earlier than the original
+65-minute deadline. Controller's independent backstop remains armed.
