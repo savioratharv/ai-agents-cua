@@ -329,3 +329,36 @@ def test_takeover_unknown_does_not_act():
     r.step = 10
     r.predict('Task', {'screenshot': png('different')})
     assert r.stats['takeovers'] == 0 and len(holo.client.requests) == 2
+
+
+def test_takeover_caps_bursts_and_counts_remaining_episode_steps():
+    r, holo, adv = _router('checkpoint_takeover', [
+        _resp(tool_calls=[_call(1, 'wait')]), _resp(tool_calls=[_call(2, 'wait')])],
+        ['plan', 'STATUS: OFF_TRACK\nEVIDENCE: wrong dialog\nADVICE: close it'])
+    r.predict('Task', {'screenshot': png('initial')})
+    r.stats['takeovers'] = 2
+    r.step = 10
+    r.predict('Task', {'screenshot': png('wrong')})
+    assert r.stats['takeovers'] == 2 and r.stats['repair_actions'] == 0
+    assert r.stats['advice'] == 1
+
+    r, holo, adv = _router('checkpoint_takeover', [_resp(tool_calls=[_call(1, 'wait')])],
+        ['plan', 'STATUS: OFF_TRACK\nEVIDENCE: wrong dialog',
+         '{"name":"hotkey","args":{"keys":["esc"]}}'], max_steps=11)
+    r.predict('Task', {'screenshot': png('initial')})
+    r.step = 10
+    r.predict('Task', {'screenshot': png('wrong')})
+    assert r.step == 11 and r.repair_left == 0 and r.stats['repair_actions'] == 1
+
+
+def test_takeover_early_handback_preserves_history():
+    r, holo, adv = _router('checkpoint_takeover', [
+        _resp(tool_calls=[_call(1, 'wait')]), _resp(tool_calls=[_call(2, 'wait')])],
+        ['plan', 'STATUS: OFF_TRACK\nEVIDENCE: wrong dialog',
+         '{"handoff":true,"state":"Dialog now closed; continue formatting."}'])
+    r.predict('Task', {'screenshot': png('initial')})
+    r.step = 10
+    r.predict('Task', {'screenshot': png('closed')})
+    assert r.stats['handoffs'] == 1 and r.stats['repair_actions'] == 0
+    assert 'Dialog now closed' in json.dumps(holo.messages)
+    assert len(holo.messages) > 5 and holo.turn == 2

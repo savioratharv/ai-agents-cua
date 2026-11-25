@@ -41,6 +41,66 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
+### Bounded Opus takeover smoke (6 development tasks, 60 steps)
+
+`checkpoint-takeover-v1` (2026-11-25), execution commit `c843728`, branch
+`siddharth/checkpoint-routing`: the prior four diagnostic tasks plus two seeded
+G4 tasks (`tasks/takeover_smoke.json`). Twelve paired attempts, shared initial
+checkpoint plans, one repeat, eight t3.medium slots, one L40S, and the same
+60-step limit including Opus actions. No held-out tasks were used.
+
+| Arm | Success | Total steps | Standalone-equivalent API cost | API cost/success |
+|---|---:|---:|---:|---:|
+| plan_stall | 2/6 | 220 | $0.51682 | $0.25841 |
+| checkpoint_takeover | 4/6 | 226 | $1.28554 | $0.32139 |
+
+The treatment checks every ten steps or on the existing stall signals. A visibly
+OFF_TRACK checkpoint permits up to three direct Opus actions, at most twice per
+episode. Opus uses Holo's tool schema; the executor appends those actions and
+observations to Holo's existing history. Holo retains the task, plan, previous
+actions, and fresh screenshot. The log separately records action provenance.
+Early handback can include a screenshot-grounded state and next-step summary;
+reaching the action cap does not imply successful recovery.
+
+Two treatment-only wins, no control-only wins: paired difference +33.3 percentage
+points, exact McNemar p=0.5, task-bootstrap 95% interval [0, +66.7] points (very
+unstable at n=6). No matched base/Opus-only arms, so gap closed is not estimated.
+This is a promising recovery signal, not evidence of novelty, non-inferiority,
+or cost savings: the treatment used about 2.49 times the standalone API cost,
+and API cost per success increased about 24%.
+
+All 12 attempts scored, with no voids, capacity waits, agent/evaluator errors, or
+invalid repair outputs. There were 23 checkpoint checks, 8 takeover bursts,
+18 Opus actions, and 8 handbacks. A Writer selection was visibly repaired in one
+action and Holo resumed formatting; the task passed. The added chart task also
+passed under takeover but failed under control. Both arms failed the two harder
+Writer tasks: repeated waits did not fix an unresponsive font-size dialog, and
+the reference/cross-reference workflow remained incomplete. Cap-based handback
+therefore still needs a better recovery-completion rule.
+
+Physical logged API cost was $1.58508 over 65 calls, with initial plans generated
+once and shared. The app's deployment-to-stop interval bounds GPU-only cost at
+about $0.95 using [Modal's L40S rate](https://modal.com/pricing); AWS, CPU/RAM,
+storage, and network billing are separate and not yet reconciled. A 20.6-second
+sample averaged 80% GPU utilization (peak 100%); it is not a whole-run average.
+The run finished at 05:55:07 UTC, the independent watcher completed cleanup at
+05:55:12, and Modal reported stopped/zero containers. All 12 workers were verified
+terminated, their termination schedules removed, and no run-tagged worker disks
+remained. The controller shutdown is recorded in the experiment notes.
+
+Caveats: six development tasks, one repeat, adaptive method design after the first
+pilot, different seed/plan realization from that pilot, and nondeterministic
+screen/GPU trajectories. The original four-task control fell from 4/4 in the
+previous pilot to 2/4 here, demonstrating substantial run-to-run variation.
+One checkpoint explanation also confused normalized Holo coordinates with the
+resized screenshot's pixel dimensions; coordinate conventions need clarification
+before another run. No tuning or prompt changes were applied during this run.
+
+Command (after `controller.py run --`; worker TTL and independent deadline 45 min):
+```bash
+--agent router --run checkpoint-takeover-v1 --tasks /home/ubuntu/cua/tasks/takeover_smoke.json --arms plan_stall checkpoint_takeover --shared-checkpoint-plan --seed-key checkpoint-takeover-v1 --max-steps 60 --budget-usd 3 --ondemand 8 --spot 0 --stagger 3 --max-consecutive-voids 2 --stop-grace 60
+```
+
 ### Siddharth checkpoint diagnostic (4 development tasks, 60 steps)
 
 `checkpoint-pilot-v1` (2026-11-25), branch `siddharth/checkpoint-routing`: two

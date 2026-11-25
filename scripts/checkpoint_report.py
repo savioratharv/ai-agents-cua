@@ -14,7 +14,7 @@ rows=[json.loads(line) for line in (a.run/'summary.jsonl').read_text().splitline
 by_arm=defaultdict(list)
 for row in rows:
     by_arm[row['arm']].append(row)
-out={'attempts_recorded':len(rows),'arms':{}}
+out={'attempts_recorded':len(rows),'treatment':a.treatment,'arms':{}}
 for arm,items in by_arm.items():
     valid=[r for r in items if r.get('status')=='done']
     routers=[r.get('router',{}) or {} for r in items]
@@ -46,6 +46,6 @@ if complete:
     out['paired'].update(success_difference=sum(diffs)/len(diffs),mcnemar_exact_p=pvalue,
                          task_bootstrap_95_ci=[boots[249],boots[9749]])
 out['gap_closed']=None
-out['caveat']='Small development diagnostic; bootstrap is especially unreliable with only four tasks. No evidence of non-inferiority or novelty. No matched base/Opus arms for gap-closed. GPU/AWS and initialization costs must be reported separately.'
+out['caveat']='Small development diagnostic; bootstrap is especially unreliable with such a small task set. No evidence of non-inferiority or novelty. No matched base/Opus arms for gap-closed. GPU/AWS and initialization costs must be reported separately.'
 
 print(json.dumps(out,indent=2))

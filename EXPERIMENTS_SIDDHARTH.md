@@ -288,3 +288,35 @@ failures or two invalid repair outputs. Global API threshold can overshoot by
 in-flight calls; the margin is retained within the overall smoke estimate.
 Local handoff/router tests pass; two existing runner tests require remote OSWorld
 fixtures and must pass on the controller before launch. No run results yet.
+
+
+### Completed takeover smoke outcome
+
+Run code `c843728`; 05:27:09–05:55:07 UTC, 12/12 scored, no errors/voids. Takeover
+4/6 vs plan_stall 2/6; 226 vs 220 steps; standalone API $1.28554 vs $0.51682.
+Physical API $1.58508 / 65 calls. Two paired wins and zero paired losses; p=0.5,
+bootstrap [0, 0.6667], small adaptive development sample. No cost-savings claim:
+API per success $0.32139 vs $0.25841. See README for task mechanisms and caveats.
+GPU app `ap-oPBqdRst8q7ECZsRyHaQsd`, deployment 05:26:19 through reported stop
+05:55:25; conservative GPU-only upper estimate 1746 seconds * $0.000542 = $0.94633.
+Actual GPU residency starts later; CPU/RAM and AWS charges are additional. Sampled
+20.6 seconds of GPU usage: mean 80%, max 100%, max allocated memory 43,634 MiB.
+AWS dashboard showed $62.04 month-to-date account-wide before this run; this is
+not reconciled project spend and includes other usage. Do not treat prior credits
+or a filtered zero-cost chart as proof of a fresh $100 allowance.
+
+Cleanup verified: 12 workers terminated, 12 obsolete TTL schedules removed, zero
+run-tagged worker volumes; only the existing controller remained running for
+saving results. The independent watcher completed at 05:55:12. Modal reports
+stopped and zero tasks. Deadline timer canceled after worker cleanup. Controller
+will be stopped after preserving the final report and commit. No duplicate
+controller or active duplicate inference app was created; unrelated stopped
+instances/apps were untouched.
+
+Validation: all 27 tests passed on the controller before launch. Two additional
+local tests passed for the burst cap, remaining episode budget, and early handback.
+The complete 29-test suite also passed on the controller after the run.
+No changes to agent prompts or behavior were applied during the live experiment.
+Known next-run issue: an Opus checkpoint explanation compared normalized Holo
+coordinates with 1280x720 pixel bounds. Also, a cap-ended burst can hand control
+back while the UI remains broken; do not describe that as successful recovery.
