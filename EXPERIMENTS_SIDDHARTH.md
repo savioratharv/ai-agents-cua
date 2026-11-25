@@ -1,0 +1,82 @@
+# Siddharth: checkpoint routing pilot
+
+## Branch and purpose
+
+- Branch: `siddharth/checkpoint-routing`.
+- Starting revision: `784978f`.
+- Date: 2026-11-24.
+- Question: does checkpoint-triggered advice identify recoverable execution
+  failures that the existing `plan_stall` policy misses?
+- This is a small diagnostic pilot, not a claim of novelty or improved success.
+
+## Proposed first comparison (not launched)
+
+- Ten development tasks, two arms, one repeat: 20 attempts.
+- Control: `plan_stall`; treatment: checkpoint-triggered advice.
+- Keep task selection, initial plans, Holo seeds, step limits and advisor-call
+  allowances paired. Keep the advisor intervention identical; vary the trigger.
+- Checkpoint generation and checking have costs of their own. Account for these
+  separately, including any generation supplied to both arms for comparability.
+- Measure strict task success, partial-credit score, false completion claims,
+  advice timing, model calls, latency, and total GPU/VM/API costs.
+- Do not use G5 or evaluator information to generate plans or trigger advice.
+- Checkpoint implementation, check frequency, and pilot task list remain to be
+  finalized before launching. No checkpoint arm has been implemented yet.
+- Provisional budget estimate: $5–10, requiring approval before paid activity.
+  Initial infrastructure setup/cold starts may change this estimate.
+
+## Atharv's execution setup
+
+- `modal_app/vllm_server.py`: pinned Holo weights on one Modal H100 with vLLM;
+  concurrent requests batch across desktop workers.
+- `scripts/controller.py`: AWS controller lifecycle, source/config sync, setup,
+  tmux runs, status, result fetching and shutdown.
+- `harness/runner.py`: parallel spot/on-demand desktop workers, paired seeds,
+  resume, infrastructure retries and run-tagged cleanup.
+- `scripts/aws_setup.py`: dry run by default; applying creates security groups,
+  IAM roles/policy/user, an instance profile and an SSH key pair.
+- `scripts/watch_run.sh`: mandatory GPU shutdown and result fetch after a run.
+- The runner's Opus budget is not a total GPU + AWS + API spending cap.
+- OSWorld source must stay at `5123bfd`; no local VMs or desktop images.
+- Four-GB desktop instances are the requested target, but require a smoke test
+  and explicit instance-type configuration before scaling. Existing results used
+  t3.xlarge desktops. Do not assume parallelism alone guarantees GPU utilization.
+
+## Setup completed
+
+- Cloned the upstream repository into the project workspace and created this
+  isolated branch. No push or upstream code changes performed.
+- Located existing Modal configuration and the gateway environment file.
+- Copied only `MEMGUI_API_KEY` into the harness's expected `CMU_API_KEY` variable
+  in a private mode-0600, gitignored `.env`. Generated a local vLLM API secret.
+  No credential values are recorded here. No Modal secret was uploaded.
+- AWS default-profile authentication succeeded with an IAM user (not root).
+- A default VPC exists in us-east-1. The `osworld-vm` and
+  `osworld-controller` security groups were not found.
+
+## Blockers and verification status
+
+- Python 3.12 virtual environment was created, but pinned dependency installation
+  failed with `No space left on device`; subsequent disk inspection showed
+  approximately 270 MiB available.
+- OSWorld source clone also failed for insufficient disk space.
+- The AWS default profile returned `UnauthorizedOperation` for EC2 instance
+  inventory. No `osworld` profile exists locally. Runner permissions and quotas
+  are not yet validated.
+- Modal service authentication and CMU model access have not been validated.
+- `VLLM_BASE_URL` is not configured because no deployment was created.
+- No tests, paid model calls, GPU deployments or VM launches have run.
+- No IAM, security-group, quota or other AWS account changes were made.
+
+## Resume
+
+1. Free several GB of local space, then install the pinned dependencies and clone
+   OSWorld at its pinned revision; run the offline tests.
+2. Resolve AWS permissions with an account administrator. Inspect the setup dry
+   run and obtain approval before applying IAM/security-group changes.
+3. Validate Modal access and finalize the checkpoint arm and frozen dev pilot.
+4. Obtain run-specific spending approval with an updated estimate; configure
+   endpoint access, smoke-test the requested VM size, and launch with the watcher.
+5. Record each actual run's commit, task manifest, arguments, costs and outcome
+   here. Commit its summary.jsonl and code changes on this branch; retain private
+   trajectories locally and exclude credentials/account configuration from git.
