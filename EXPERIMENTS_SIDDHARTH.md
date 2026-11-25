@@ -775,3 +775,21 @@ controller was restarted; no duplicate controller was created.
 Code commit a2aab02 synced to controller. The exact command is in
 ROUTING_INSPECT_PILOT_PROTOCOL.md. Baseline is reused, not rerun.
 Results pending; no claim of improved performance.
+
+Launch correction: the systemd watcher was initially started as root, which
+could not see Ubuntu's tmux socket. It treated launch as an exit and invoked
+cleanup. GPU stop was also confirmed locally. No performance result claimed.
+Retry uses systemd --uid=ubuntu for watcher and deadline; failed startup
+artifacts are preserved separately. Reconcile any startup worker/API usage.
+
+The second startup failed because the first watcher had left its log root-owned.
+Journal confirmed permission denied on log redirection, followed by the shell's
+unconditional shutdown. Corrected ownership; shutdown now follows successful
+cleanup only. Watch/stop scripts refuse root execution. Both startups stopped
+before model readiness: zero workers and zero Opus calls confirmed from logs
+and scoped cleanup. GPU startup overhead remains part of total infrastructure cost.
+
+Final start at approximately 21:04 UTC / 16:04 EST: verified watcher User=ubuntu,
+ActiveState=active and RUNNER_ALIVE before GPU activation. Compact sync succeeds.
+Deadline shortened to 65 minutes to preserve infrastructure margin; controller
+shutdown remains independently armed. No scored results yet.

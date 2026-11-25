@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+if os.geteuid() == 0:
+    sys.exit('Run cleanup as the runner user (ubuntu), not root: tmux sockets and Modal credentials are user-scoped.')
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 os.chdir(ROOT)
