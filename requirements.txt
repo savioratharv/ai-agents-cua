@@ -8,4 +8,5 @@ modal==1.6.3
 numpy==2.5.5
 pillow==13.0.0
 pytest==9.2.0
+requests==2.34.2   # imported by the vendored UI-Mate client
 # sail==0.19.0   # only for scripts/sail_kvm_check.py

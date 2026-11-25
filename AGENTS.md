@@ -69,7 +69,7 @@ uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -r requirements.txt
 git clone https://github.com/xlang-ai/OSWorld.git OSWorld && git -C OSWorld checkout 5123bfd   # source only
 cp .env.example .env && chmod 600 .env        # then fill it in (steps 3 and 4)
-.venv/bin/python -m pytest tests -q            # offline, no network: should pass
+.venv/bin/python -m pytest tests -q            # offline, no network; reads task configs from OSWorld/
 ```
 
 **2. AWS:** us-east-1, default VPC. An account admin runs this once:
