@@ -448,8 +448,10 @@ def main() -> None:
         cfg = json.loads((ROOT / "aws" / "config.json").read_text())
         os.environ.setdefault("AWS_REGION", args.region)
         os.environ.setdefault("AWS_SECURITY_GROUP_ID", cfg["vm_security_group"])
-        os.environ.setdefault("AWS_SUBNET_ID", cfg["subnets_by_az"][os.environ.get("OSWORLD_AZ", "us-east-1d")])
+        os.environ.setdefault("AWS_SUBNET_ID", cfg["subnets_by_az"][os.environ.get("OSWORLD_AZ", cfg.get("availability_zone", "us-east-1d"))])
         os.environ.setdefault("AWS_SCHEDULER_ROLE_ARN", cfg["scheduler_role_arn"])
+        if cfg.get("owner"):
+            os.environ["OSWORLD_OWNER"] = cfg["owner"]
         from harness import aws_spot
         aws_spot.install(args.run, profile=args.profile, region=args.region)
         patch_signal_for_threads()

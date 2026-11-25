@@ -109,3 +109,30 @@ in gitignored `aws/controller.json`.
 Local cleanup: removed approximately 1.03 GiB of re-downloadable Homebrew cache
 archives at the user's request. Kept model weights, personal files and staged
 application updates. Subsequent setup/dependency work was performed on AWS.
+
+### Restricted AWS access configured (2026-11-24)
+
+With explicit user approval, ran `scripts/setup_existing_controller.py --apply`
+in the signed-in AWS CloudShell session (controller/account identifiers are in
+ignored `aws/config.json`; the saved script now accepts them as arguments).
+Created dedicated owner-tagged controller and TTL roles and a worker security
+group. Attached the profile to the existing controller, without changing its
+SSH group or creating user access keys. Worker ingress is limited to the
+controller's private /32 address. Launch permissions allow the pinned OSWorld
+AMI and small T3 sizes in this subnet/group, requiring project and owner tags.
+Termination is restricted to workers with both tags. Spot service-linked role
+setup remains deferred; the first pilot should use on-demand workers.
+
+Added owner tagging to instance and volume launches, preserving existing name
+tags, and configuration-based availability-zone selection. Remote offline suite:
+21 passed. `scripts/verify_worker_access.py` uses AWS DryRun: tagged t3.medium
+accepted; oversized, untagged and wrong-group launches rejected; controller
+termination rejected. On-demand regional quota is 256 vCPUs. A disabled schedule
+with a nonexistent instance target verified create/get/delete and PassRole;
+it was deleted immediately. This verifies permissions, not live TTL execution.
+No worker/GPU/model call was started. Credentials remain local.
+
+Scheduled controller shutdown for 2026-11-25 12:17:11 UTC (07:17 EST), eight hours
+from setup, via `sudo shutdown -h +480`. Cancel with `sudo shutdown -c` before a
+run that would cross that deadline. Worker TTL remains 180 minutes when workers
+are launched. Checkpoint arm implementation and paid run approval are pending.

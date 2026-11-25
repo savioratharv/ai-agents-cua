@@ -34,8 +34,18 @@ def _on_run_instances(params: dict, **_kwargs) -> None:
     kind = getattr(_local, "kind", "on-demand")
     tags = [{"Key": "project", "Value": "osworld"}, {"Key": "run", "Value": RUN_TAG["value"]},
             {"Key": "market", "Value": kind}]
-    params.setdefault("TagSpecifications", [{"ResourceType": "instance", "Tags": tags},
-                                            {"ResourceType": "volume", "Tags": tags}])
+    owner = os.environ.get("OSWORLD_OWNER")
+    if owner:
+        tags.append({"Key": "owner", "Value": owner})
+    specifications = params.setdefault("TagSpecifications", [])
+    for resource in ("instance", "volume"):
+        spec = next((s for s in specifications if s["ResourceType"] == resource), None)
+        if spec is None:
+            spec = {"ResourceType": resource, "Tags": []}
+            specifications.append(spec)
+        merged = {t["Key"]: t["Value"] for t in spec["Tags"]}
+        merged.update({t["Key"]: t["Value"] for t in tags})
+        spec["Tags"] = [{"Key": k, "Value": v} for k, v in merged.items()]
     if kind == "spot":
         params["InstanceMarketOptions"] = {"MarketType": "spot", "SpotOptions": {
             "SpotInstanceType": "one-time", "InstanceInterruptionBehavior": "terminate"}}

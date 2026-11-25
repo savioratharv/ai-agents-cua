@@ -29,7 +29,7 @@ import boto3
 ROOT = Path(__file__).resolve().parents[1]
 CFG = json.loads((ROOT / "aws" / "config.json").read_text())
 STATE = ROOT / "aws" / "controller.json"
-AZ = "us-east-1d"
+AZ = CFG.get("availability_zone", "us-east-1d")
 SYNC = ["harness", "third_party", "tasks", "scripts", "modal_app", "tests", "aws/config.json"]
 USER_DATA = """#!/bin/bash
 set -eux
