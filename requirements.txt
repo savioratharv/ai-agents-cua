@@ -1,0 +1,11 @@
+# Local machine: orchestration, Modal deploys, analysis and offline tests (Python 3.12).
+# The AWS controller builds its own environment: `python scripts/controller.py setup`
+# installs OSWorld's requirements (CPU torch) plus the API clients there.
+anthropic==2.12.0
+openai==3.57.0
+boto3==1.44.9
+modal==1.6.3
+numpy==2.5.5
+pillow==13.0.0
+pytest==9.2.0
+# sail==0.19.0   # only for scripts/sail_kvm_check.py

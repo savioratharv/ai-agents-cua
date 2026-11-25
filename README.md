@@ -1,0 +1,218 @@
+# ai-agents-cua: a small local model with occasional Opus help, on OSWorld
+
+**Goal:** an open-source computer-use agent harness that works well with models people can run on their own machines.
+
+**Problem:** small models (about 9B parameters) handle short desktop tasks but fall well behind frontier models on long, multi-app ones.
+
+**The experiment:** a 9B model (Holo-3.1-9B) takes every action. Claude Opus 5.5 is asked for help only occasionally, and only as an advisor: it never moves the mouse.
+
+**The question:** *how much of the gap between "9B alone" and "Opus alone" does occasional help close, and at what cost* in Opus calls, dollars and screenshots sent to the cloud?
+
+> **Status (2026-11-24):** work in progress. The numbers below come from a dev set. The held-out confirmation run (G5) hasn't been run yet, so treat the dev-set gains as optimistic.
+>
+> - **Operating rules and setup:** [AGENTS.md](AGENTS.md).
+> - **Per-attempt results** behind every table: `results/<run>/summary.jsonl`.
+
+## Setup at a glance
+
+| Piece | What we use |
+|---|---|
+| Benchmark | [OSWorld](https://github.com/xlang-ai/OSWorld) at commit `5123bfd`, AWS provider. Pool of 311 tasks: `test_all.json` minus tasks that need a proxy or Google Drive (`tasks/pool.json`). |
+| VMs | One t3.xlarge per attempt in us-east-1: 14 on-demand + 23 spot, 37 at once. The runner lives on an AWS controller instance next to the VMs. |
+| Episode | Reset, wait 60 s, then per step: model call, actions with a 5 s pause, new screenshot. At most 30 model calls (60 in the follow-ups). Then settle 20 s and run OSWorld's checker. |
+| Small model | **Holo-3.1-9B** (H Company, Apache-2.0):<br>• vLLM 0.33.0 on one Modal H100, BF16, model revision pinned<br>• native function calling with 0–1000 coordinates, `tool_choice="required"`<br>• temperature 0.8, thinking on: at most 1,024 thinking tokens and 1,536 new tokens per step<br>• sees the first screenshot plus the latest five; past reasoning is dropped from the history |
+| Tools for Holo | H publishes `click` and `answer`. We added `type`, `hotkey`, `scroll`, `drag`, `double_click`, `right_click` and `wait` in the same style, plus `infeasible(reason)`, mapped to OSWorld's `FAIL` for impossible tasks. |
+| Opus 5.5 as an agent (upper bound) | Anthropic's computer-use tool (`computer_20251124`) with 1280×720 screenshots, effort medium. Same `infeasible` tool. Reached through the CMU AI Gateway (Bedrock). |
+| Opus 5.5 as advisor | Text-only calls, effort medium. Opus sees the task, Holo's recent actions and the current screenshot. Its reply reaches Holo as an `<advisor>` block with the next screenshot. |
+| Second 9B (G1 only) | UI-Mate-9B (Tencent, Apache-2.0), in its own published agent code, vendored unmodified in `third_party/ui_mate`. |
+
+## Gates
+
+The work is split into gates. Each has a cost estimate and a stop rule.
+
+| Gate | What | Status |
+|---|---|---|
+| G0 | Plumbing. A do-nothing stub agent runs all 20 G1 tasks on real VMs; no checker passes it. | done |
+| G1 | Holo vs UI-Mate, 20 tasks × 2. Pick the 9B. | done: Holo |
+| G2 | Holo alone, 100 tasks × 2. Success rate, noise floor, and which logged signals come before a failure. | done |
+| G3 | Opus alone on every task Holo failed at least once. Go/no-go: are there ≥10 tasks Holo always fails that Opus solves? | done: 26.8, go |
+| G4 | Routing strategies ("arms") on a 57-task dev set, paired with Holo alone on the same seeds. | phase 1 + 2 follow-ups done |
+| G5 | Best arm vs Holo alone on 100 held-out tasks (`tasks/g5_heldout.json`, frozen before any run). This is the number to report. | not run |
+
+## Results
+
+### Headline: routing arms on the G4 dev set (57 tasks × 2 repeats, 30 steps)
+
+| Arm | What Opus does | Success | vs Holo alone (95% CI) | Wins / losses | Gap closed | Opus $ per attempt |
+|---|---|---|---|---|---|---|
+| base | nothing (Holo alone) | 36.8% | — | — | — | $0 |
+| verify | checks every "done" / "impossible" claim; a rejection goes back to Holo | 40.0% | +3.1 [−4.1, +10.2] | 9 / 7 | 0.05 | $0.012 |
+| **plan** | **writes one plan at step 0, then nothing** | **66.4%** | **+29.5 [+17.5, +42.1]** | **37 / 5 (p < 0.001)** | **0.50** | **$0.022** |
+| stall | verify, plus advice when Holo looks stuck | 50.4% | +13.5 [+5.5, +22.7] | 17 / 4 (p = 0.007) | 0.23 | $0.029 |
+| Opus alone | does the task itself (G3) | 96.2% | | | 1.00 | ~$0.16 |
+
+- **How the numbers were computed:**
+  - Holo's seed depends only on (task, repeat), so every arm sees the same Holo randomness.
+  - Wins and losses are paired attempts, tested with an exact McNemar test.
+  - The CI is a task-level paired bootstrap.
+  - Gap closed = (arm − base) / (Opus − base).
+- **Dev set composition:**
+  - 27 "headroom" tasks (Holo failed both G2 runs, Opus solved them);
+  - 20 tasks Holo failed once;
+  - 10 tasks Holo always passes, to catch harm.
+- **Regenerate the table:** `python scripts/g4_report.py g4`.
+
+**What we learned:**
+- **A single Opus plan is the best value by far.** Half the gap closed, for about 2¢ per attempt and one screenshot sent to the cloud.
+  - Against Opus alone on these 57 tasks, the plan arm reaches 66% vs 96%. It uses about 1/7 of the Opus spend, but takes longer: 6.3 vs 3.7 minutes per attempt.
+- **Opus checking "done" claims didn't help:**
+  - 83 checks, 28 rejections, and the rejected attempts still ended at 4.7/25.
+  - It accepted 15 false claims.
+  - It hurt tasks Holo already solves (1.00 → 0.80), because Holo "fixed" finished work after a rejection.
+- **Stall advice helps.** The triggers came from G2's logs:
+  - the same action 3 times in a row;
+  - the screen nearly unchanged (<0.2% of pixels) for 3 steps;
+  - reaching step 15.
+
+  It used 107 advice calls, on 4.3% of steps. The step-15 trigger fired most often (76).
+
+### G1: choosing the 9B (20 tasks × 2, 30 steps)
+
+| | Success | Notes |
+|---|---|---|
+| Holo-3.1-9B | 14.5 / 20 | 0.2% unparseable tool calls. Impossible tasks 0/4: Holo never called `infeasible`, and that is its whole deficit. |
+| UI-Mate-9B | 15.5 / 20 | Fidelity check vs earlier independent runs: 8.5/9 on tasks those runs always passed. |
+
+- **Decision:** keep Holo (rule: switch only if 4 or more tasks behind). It uses standard function calling, which fits a model-agnostic harness.
+- **A first Holo run with `tool_choice="auto"` (`g1-holo`) is superseded.** In it, a third of Holo's steps came back as plain text instead of tool calls.
+- **Load test:** one H100 saturates at about 170 calls/min, from about 40 concurrent sessions.
+
+### G2: Holo alone at scale (100 tasks × 2, 30 steps)
+
+- **Success:** 52.7% (197/200 valid attempts).
+  - 42 tasks passed both runs, 19 passed one, 37 neither.
+  - About 1 task in 5 flips between runs: that's the noise floor.
+- **Failures:**
+  - 55 attempts hit the 30-step cap;
+  - 38 were false "done" claims;
+  - impossible tasks 4/18.
+- **By app:** chrome 10/10, os 12/14, thunderbird 6/8, writer 8/14, gimp 10/18, impress 16/32, vlc 5/10, vs_code 5/12, multi_apps 22.8/50, calc 9/29.
+- **Mean 17.2 steps per attempt, 14 s per step, 50 minutes wall clock.**
+- **Task `30e3e107`:** its checker crashes (`TypeError`), so it's excluded from later gates.
+
+### G3: how much headroom is there? (Opus alone, 57 tasks, 30 steps)
+
+- **Headroom H = 26.8 of the 37 tasks Holo failed twice** (stop threshold was ~10). Opus also solved 19 of the 20 tasks Holo failed once.
+- **45.8/57 overall**, impossible tasks 7/8.
+- **Mean 8.3 model calls per attempt.** Opus never hit the cap: it batches about 1.74 actions per call, vs Holo's 1.0.
+- **One run only**, so there's no noise estimate for Opus.
+
+### G4 follow-ups: where does the plan arm lose to Opus?
+
+On 21 tasks Opus beat the plan arm, a gap of 18 task-points from 36 failed plan attempts. Reading every failed attempt:
+- **Opus's plans were almost always right; the gap is in Holo's execution.** First-pass breakdown:
+
+| Cause | Attempts |
+|---|---|
+| ran out of steps while on track | 14 |
+| false "done" | 9 |
+| loops on a click that doesn't land | 8 |
+| no Ctrl/Shift-held click in Holo's tools, so no multi-select | 5 |
+
+- **Opus also takes shorter routes.** It types whole blocks of cells at once and uses terminal commands (a one-line GIMP batch crop, `sed`, `printf` to a CSV), where Holo clicks through menus.
+
+**Follow-up 1: just give it 60 steps** (`g4-steps60`, the 14 "out of steps" attempts, plan arm):
+- **Only 2 of 14 recovered.**
+- 6 spent the extra steps in loops, 3 finished but were wrong, and 3 were still slowly on track at step 60.
+- So most cap failures are loops, not shortage of steps.
+- **This run also exposed a harness bug.** Holo sometimes writes coordinates as `x="85, 526"` or with `y` missing. These were parsed as a no-op, and Holo then copied the format. That wasted 5.6% of steps in this run, so it's fixed in `HoloAgent._fix_coords`; replaying all past runs, 150 of 157 malformed calls now parse.
+
+**Follow-up 2: plan + stall advice at 60 steps** (`g4-gap60`, all 21 gap tasks × 2, arm `plan_stall`):
+
+| On the 21 gap tasks | Success | Opus $ per attempt |
+|---|---|---|
+| Holo alone, 30 steps | 16.7% | $0 |
+| plan, 30 steps | 14.3% | $0.022 |
+| stall, 30 steps | 32.4% | ~$0.03 |
+| **plan_stall, 60 steps** | **52.4%** | **$0.049** |
+| Opus alone | 100% | ~$0.16 |
+
+- **Against plan at 30 steps:**
+  - 17 wins, 3 losses (p = 0.003), closing 44% of this gap.
+  - Cleanest control, the same 14 attempts both at 60 steps: plan 2/14, plan_stall 7/14.
+- **Caveats:**
+  - These tasks were picked because the plan arm failed them, so any rerun is flattered by regression to the mean.
+  - Three things changed at once: stall advice, 60 steps and the coordinate fix.
+  - Opus's plan is re-drawn every run, and its quality varies a lot. One task got a one-line terminal command and finished in 4 steps, instead of 30–60 steps of menu clicking. 10 of the 22 wins used no advice and at most 30 steps.
+- **The 20 remaining failures:**
+  - 11 false "done", now the largest bucket;
+  - 9 at the 60-step cap, including both Ctrl/Shift multi-select tasks.
+
+### Costs so far
+
+| Run(s) | Opus | GPU + AWS |
+|---|---|---|
+| G0 + G1 | — | ~$11 |
+| G2 | — | ~$8 |
+| G3 (+ smoke, + 10 always-solved tasks) | $10.73 | ~$1 |
+| G4 phase 1 | $7.22 | ~$15 |
+| G4 follow-ups | $2.41 | ~$12 |
+
+- **Per Holo attempt:** about $0.12–0.20, VM plus GPU share.
+- **Opus advisor calls:** about 1–3¢ each.
+- **Unit prices:** a Modal H100 is $3.95/h; a t3.xlarge is $0.166/h on-demand and $0.03–0.055/h spot.
+
+## Next steps (tentative)
+
+1. **Fix Holo's tools and prompts**, then rerun on the dev set:
+   - a modifier option on click and drag, for Ctrl/Shift multi-select;
+   - a plan prompt that asks for few-action routes (Name Box, typing several cells at once, terminal commands);
+   - a completion check against false "done": a checklist in the plan, and/or plain rule-based checks such as "saved?" or "dialog closed?".
+
+   When comparing edits that don't touch planning, hold the Opus plan fixed per task, so plan sampling doesn't add noise.
+2. **G5:** Holo alone vs the best arm (currently `plan_stall`, 60 steps) on the 100 held-out tasks.
+3. **Not run yet:**
+   - the random-escalation control for the stall arm;
+   - an open-weight advisor (Kimi-K3.1-Pro via Sail) in place of Opus, which tests whether the help needs a closed model;
+   - an `ask_advisor` tool, so Holo decides when to ask.
+4. **A structured edit ledger.** For each harness change, record the root cause, the edit, the tasks it should fix and the tasks it actually fixed. Use it to pick targeted evaluations. This is a cheap, human-reviewed version of automated harness optimization; the full automated loop would cost about 10× our budget.
+
+## Repository layout
+
+```
+harness/
+  holo_agent.py    Holo-3.1-9B agent: tool schema, prompt, coordinate repair, router hooks
+  opus_agent.py    Opus 5.5 alone, Anthropic computer-use tool (G3 upper bound)
+  router.py        G4 arms: base, verify, plan, stall, random, plan_stall
+  uimate.py        UI-Mate-9B in its own agent (G1)
+  runner.py        many VMs at once: queue, spot/on-demand slots, void and re-queue, resume, paired seeds
+  llm.py           vLLM client with the shared output limits; aws_spot.py: spot launches without editing OSWorld
+  offline.py       stub agent and fake environment for offline tests
+modal_app/vllm_server.py   vLLM on one Modal H100 (Holo or UI-Mate)
+scripts/
+  aws_setup.py     one-time AWS setup (security groups, roles, restricted IAM user, key pair)
+  controller.py    start / sync / set up / run / fetch / stop the AWS controller
+  watch_run.sh     wait for a run to end, then stop the GPU and fetch results
+  kill_all.py      emergency stop: every OSWorld instance plus the Modal GPU apps
+  g4_report.py, summarize.py, signals.py   analysis; load_test.py, probe.py   serving checks
+tasks/             frozen task lists (*.json) and the seeded scripts that built them (make_*.py)
+results/<run>/summary.jsonl   one line per attempt: task, arm, repeat, score, steps, end, timings, Opus usage
+tests/test_offline.py         offline tests (no VM, no network)
+third_party/ui_mate/          UI-Mate's agent code, vendored unmodified (Apache-2.0)
+```
+
+## Reproducing
+
+See [AGENTS.md](AGENTS.md). It covers:
+- one-time AWS, Modal and API-key setup;
+- the exact command behind every run above;
+- how runs are watched and stopped;
+- how to record new results.
+
+You'll need your own AWS account, Modal account and Opus access. OSWorld is cloned separately at `5123bfd`, and its VMs only ever run on AWS.
+
+## Third-party code and models
+
+- **OSWorld:** xlang-ai/OSWorld, not vendored; clone it yourself.
+- **UI-Mate agent code:** Tencent, Apache-2.0, vendored in `third_party/ui_mate` with its license.
+- **Models:** Holo-3.1-9B (H Company) and UI-Mate-9B (Tencent) are Apache-2.0 open weights, pulled from Hugging Face at pinned revisions.

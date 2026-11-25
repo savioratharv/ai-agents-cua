@@ -1,0 +1,15 @@
+{
+ "_comment": "Written by `python scripts/aws_setup.py --apply` (run once with admin credentials). This is the shape, with placeholders.",
+ "region": "us-east-1",
+ "vpc": "vpc-xxxxxxxx",
+ "subnets_by_az": {"us-east-1a": "subnet-xxxxxxxx", "us-east-1b": "subnet-xxxxxxxx", "us-east-1c": "subnet-xxxxxxxx",
+                   "us-east-1d": "subnet-xxxxxxxx", "us-east-1f": "subnet-xxxxxxxx"},
+ "vm_security_group": "sg-xxxxxxxx",
+ "controller_security_group": "sg-xxxxxxxx",
+ "scheduler_role_arn": "arn:aws:iam::<account-id>:role/osworld-scheduler-ec2-terminate",
+ "controller_instance_profile": "osworld-controller",
+ "key_name": "osworld-controller",
+ "key_path": "~/.ssh/osworld-controller.pem",
+ "profile": "osworld",
+ "operator_ip": "<your public IP>"
+}

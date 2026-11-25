@@ -1,0 +1,32 @@
+# Secrets and account-specific config (generate your own; see AGENTS.md)
+.env
+.env.*
+!.env.example
+aws/*
+!aws/config.example.json
+*.pem
+
+# Private planning notes (kept locally, not shared)
+PLAN.md
+TENTATIVE_PLAN.md
+SETUP.md
+
+# Third-party checkouts: clone them yourself at the pinned commits (AGENTS.md)
+OSWorld/
+OpenGCUA/
+
+# Run outputs. Only each run's summary.jsonl is shared; screenshots, trajectories,
+# logs and run.json (which holds endpoint URLs) stay local.
+results/*/*
+!results/*/summary.jsonl
+results/*.json
+logs/
+results_paired/
+results_paired_b/
+draft/
+
+# Python and tooling
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/

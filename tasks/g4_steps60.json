@@ -1,0 +1,139 @@
+{
+ "note": "The 14 plan-arm attempts that ran out of steps in G4 (gap-analysis category A), for a rerun at 60 steps.",
+ "tasks": [
+  {
+   "task": "0326d92d-d218-48a8-9ca1-981cd6d064c7",
+   "domain": "libreoffice_calc",
+   "infeasible": false,
+   "instruction": "Calculate the total sales in an underneath row called \"Total\" and display the total of each month as bars. Then calculate the month-on-month growth percentage for Feb to Jun in another row called \"Growth\" and show them in a line chart (Jan should be omitted in the chart as well). Set the chart titles as the two row headers respectively.",
+   "group": "headroom",
+   "holo_g2": [
+    0.0,
+    0.0
+   ],
+   "opus_g3": 1.0,
+   "prior_steps": 30,
+   "repeats": [
+    1,
+    2
+   ]
+  },
+  {
+   "task": "21ab7b40-77c2-4ae6-8321-e00d3a086c73",
+   "domain": "libreoffice_calc",
+   "infeasible": false,
+   "instruction": "Please calculate the period rate for my data in a new column with header \"Period Rate (%)\", convert the results as number type, and highlight the highest result with green (#00ff00) font.",
+   "group": "headroom",
+   "holo_g2": [
+    0.0,
+    0.0
+   ],
+   "opus_g3": 1.0,
+   "prior_steps": 22,
+   "repeats": [
+    1
+   ]
+  },
+  {
+   "task": "415ef462-bed3-493a-ac36-ca8c6d23bf1b",
+   "domain": "multi_apps",
+   "infeasible": false,
+   "instruction": "There's an e-mail containing the AWS invoice for December saved in local \"Bills\" folder. Extract the invoice PDF to the my receipts folder. Follow the file name pattern of the old files and append a record at the end of my tally book.",
+   "group": "headroom",
+   "holo_g2": [
+    0.0,
+    0.0
+   ],
+   "opus_g3": 1.0,
+   "prior_steps": 30,
+   "repeats": [
+    1,
+    2
+   ]
+  },
+  {
+   "task": "91190194-f406-4cd6-b3f9-c43fac942b22",
+   "domain": "multi_apps",
+   "infeasible": false,
+   "instruction": "Launch GIMP from the command line to edit \"cola.png\" and crop the top 20% off the image for my avatar as \"cropped.png\".",
+   "group": "headroom",
+   "holo_g2": [
+    0.0,
+    0.0
+   ],
+   "opus_g3": 1.0,
+   "prior_steps": 30,
+   "repeats": [
+    1,
+    2
+   ]
+  },
+  {
+   "task": "a53f80cd-4a90-4490-8310-097b011433f6",
+   "domain": "libreoffice_impress",
+   "infeasible": false,
+   "instruction": "Set the font color of the title in slides 2 to 3 as black and bold the title. Also, delete the personal information (including the icons)in slide 4.",
+   "group": "headroom",
+   "holo_g2": [
+    0.0,
+    0.0
+   ],
+   "opus_g3": 1.0,
+   "prior_steps": 30,
+   "repeats": [
+    1,
+    2
+   ]
+  },
+  {
+   "task": "adf5e2c3-64c7-4644-b7b6-d2f0167927e7",
+   "domain": "libreoffice_writer",
+   "infeasible": false,
+   "instruction": "Help me adding \"Steinberg, F. M., Bearden, M. M., & Keen, C. L. (2003). Cocoa and chocolate flavonoids: Implications for cardiovascular health. Journal of the American Dietetic Association, 103(2), 215-223. doi: 10.1053/jada.2003.50028\" to my reference list, and add a cross reference (using reference number) in the fourth paragraph where I marked \"<add here>\".",
+   "group": "headroom",
+   "holo_g2": [
+    0.0,
+    0.0
+   ],
+   "opus_g3": 1.0,
+   "prior_steps": 30,
+   "repeats": [
+    1
+   ]
+  },
+  {
+   "task": "bf4e9888-f10f-47af-8dba-76413038b73c",
+   "domain": "libreoffice_impress",
+   "infeasible": false,
+   "instruction": "I have a series of .png images named pic1.png to pic6.png saved on the Desktop. I want to work on the currently open presentation template and create six blank slides(which means no textbox or any other stuff on the page), and insert one image per slide in order\u2014pic1.png on the first slide, pic2.png on the second, and so on\u2014following the numerical order. The goal is to prepare a presentation suitable for continuous playback in a kiosk or multimedia show. Save the new presentation as /home/user/Desktop/4.3-Template_4.29.2016.pptx. Could you help me with that?",
+   "group": "headroom",
+   "holo_g2": [
+    0.0,
+    0.0
+   ],
+   "opus_g3": 1.0,
+   "prior_steps": 30,
+   "repeats": [
+    1,
+    2
+   ]
+  },
+  {
+   "task": "d9b7c649-c975-4f53-88f5-940b29c47247",
+   "domain": "multi_apps",
+   "infeasible": false,
+   "instruction": "Help me extract the latest 5 emails in daily folder from Thunderbird, from the earliest to the most recent by time, and creates a LibreOffice Calc Report \"report.xlsx\" in the desktop, storing the sender_name, sender_address, subject, CC, and number_of_attachments.",
+   "group": "headroom",
+   "holo_g2": [
+    0.0,
+    0.0
+   ],
+   "opus_g3": 1.0,
+   "prior_steps": 30,
+   "repeats": [
+    1,
+    2
+   ]
+  }
+ ]
+}
