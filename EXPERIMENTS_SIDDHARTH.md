@@ -683,3 +683,13 @@ Planned arguments:
 
 No changes to unrelated active AWS machines; cleanup is scoped to this run's
 workers and Modal Holo app, then stops the existing controller.
+
+Launch confirmed at 09:24:22 UTC (04:24 EST), 2026-11-25: runner queued
+114 attempts on eight slots. Execution code `a4a9065` (same method code as
+protocol commit `3989cb5`); 44/44 controller tests passed. Controller-side watcher
+and independent deadline timer were verified active before inference. Modal
+reported one Holo container and previous Holo apps stopped. A local watcher also
+stops GPU/fetches results; controller cleanup schedules its shutdown three minutes
+after completion/early stop, with the original 195-minute backstop retained until
+then. GPU utilization sampling runs every 30 seconds against the existing
+container, with local logs. Results pending; no performance claims yet.
