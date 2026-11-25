@@ -136,3 +136,26 @@ Scheduled controller shutdown for 2026-11-25 12:17:11 UTC (07:17 EST), eight hou
 from setup, via `sudo shutdown -h +480`. Cancel with `sudo shutdown -c` before a
 run that would cross that deadline. Worker TTL remains 180 minutes when workers
 are launched. Checkpoint arm implementation and paid run approval are pending.
+
+### Project-wide AWS budget (user confirmed 2026-11-24)
+
+The total AWS budget for the entire project is **$100**, including AWS costs
+already incurred. This is not a per-run allowance or authorization to spend the
+full amount on the checkpoint pilot. The research objective is a novel method
+that reduces cost while maintaining task performance; neither outcome is yet
+established. Modal GPU and CMU/model API charges are separate from this AWS
+budget and still need explicit limits before paid runs.
+
+Plan against a provisional $70 AWS working ceiling, keeping $30 unallocated
+for billing lag, storage/network charges, mistakes and final completion. Reduce
+the remaining allocation by all prior project charges. Do not promise an exact
+cloud billing cap: alerts and cost reports lag, and stopped instances retain
+billable storage. Keep runs small, bounded in duration and concurrency, with
+worker TTLs and the required watcher. Stop idle compute. Run-specific cost
+estimates and approval remain required by AGENTS.md.
+
+A read-only Cost Explorer query on 2026-11-24 was denied for the local IAM user
+(`ce:GetCostAndUsage`). Actual AWS spend is therefore not yet reconciled; do not
+assume the full $100 remains. No paid pilot is authorized or launched by this
+budget clarification. Before launch, reconcile existing spend and agree on
+separate Modal/API limits and a concrete pilot estimate.
