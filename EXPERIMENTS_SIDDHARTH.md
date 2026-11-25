@@ -383,3 +383,82 @@ Opus repair and is unaffected by this parser correction; resume only the five
 unfinished tasks, with original plans/seeds and the original 35-minute global
 deadline. Archive interrupted trajectories before resetting them. This remains
 within the original below-$5 smoke envelope; report interruption costs separately.
+
+### Final result and shutdown
+
+### Holo progress checks with Opus repair (6-task smoke, 2026-11-25)
+
+`holo-checkpoint-v1`: Opus plans once, Holo reports progress in its ordinary action
+calls, and Opus diagnoses and repairs only after escalation. Holo resumes with
+repair actions and observations in its existing history. User's deployment
+assumption: Holo runs locally; compare Opus API cost primarily and report our
+rented GPU experiment cost separately. Local inference is not assumed free of
+hardware or energy costs.
+
+| Method | Success | Standalone Opus API | API per success |
+|---|---:|---:|---:|
+| plan_stall (previous run) | 2/6 | $0.51682 | $0.25841 |
+| Opus checkpoint checks + takeover (previous run) | 4/6 | $1.28554 | $0.32139 |
+| Holo progress checks + Opus repair (new) | 4/6 | $0.54368 | $0.13592 |
+| Opus-only (historical, cost estimated) | 5/6 | ~$1.38452 | ~$0.27690 |
+
+The new method cuts API cost 57.7% versus the previous takeover method at the
+same observed success count. Against plan_stall it costs 5.2% more per six tasks,
+but 47.4% less per successful task in these runs. Against historical Opus-only,
+estimated API savings are 60.7%, with one fewer success; this is not a performance
+parity claim. Opus-only cost is estimated from its 72 calls on these tasks times
+the historical aggregate $10.73/558 calls, not measured per-task spend.
+
+New run: 163 steps; 12 physical Opus repair calls, nine actions, five bursts and
+five handbacks; zero paid checkpoint checks, zero invalid repairs after the fix.
+Standalone API includes $0.32640 execution plus $0.21728 for the six reused plans
+(18 call-equivalents including planning). Caching is not credited as a method saving.
+
+| Task prefix | New score | Steps |
+|---|---:|---:|
+| 7e429b8d | 1 | 6 |
+| 0810415c | 1 | 12 |
+| 1de60575 | 1 | 19 |
+| b21acd93 | 1 | 32 |
+| adf5e2c3 | 0 | 34 |
+| 0326d92d | 0 | 60 |
+
+Holo is not a trustworthy sole judge yet: among 156 reports, 30 lacked required
+metadata and became UNCERTAIN, 119 were ON_TRACK, seven MET, and none NOT_MET.
+The references task claimed completion but failed evaluation. The chart task hit
+60 steps despite five Opus actions. The formatting task passed without repair,
+where the previous takeover run failed; the chart result moved the other way.
+Keep the independent stall trigger; do not infer that Holo's checks alone detect
+errors or attribute all changes to routing.
+
+**Separate experiment infrastructure and debugging costs:** the resumed Modal
+app's deployment-to-stop interval was 06:29:03–06:47:10 UTC, bounding L40S GPU-only
+cost at $0.589154. The aborted initial attempt adds $0.261244 GPU and $0.09753 API.
+Both deployments together bound GPU-only cost at $0.850398 using
+[Modal pricing](https://modal.com/pricing), excluding CPU/RAM/storage. Actual logged
+API for this experiment including interruption is $0.42393; initial plans were
+reused, so their $0.21728 is comparison accounting, not a new charge. Eleven AWS
+workers accumulated 1.28444 instance-hours, about $0.05343 base compute at
+$0.0416/hour, excluding controller, CPU credits, disks, public IP and network.
+Those tracked components total about $1.33; this is not a reconciled invoice or
+remaining lifetime-budget balance. Retained controller/model-cache storage remains.
+
+The initial execution stopped after two prose-wrapped JSON repair responses;
+one no-repair success was retained and five unfinished tasks restarted after a
+parser-only repair fix plus raw progress logging. Initial evidence is archived.
+Execution commits: c6c6a9f for retained task, 63ff735 for resumed five. All 34
+controller tests passed before resumption. Same tasks, cached plans and seed key
+as prior takeover run; no fresh control/Opus-only arm, one repeat, adaptive six-task
+development sample, concurrency and sampling variation. No evidence of novelty or
+non-inferiority. No held-out evaluation tasks were used for tuning.
+
+All 11 workers verified terminated; zero run-tagged worker volumes remain; all
+11 TTL schedules removed/already absent. Both Modal deployments stopped with zero
+tasks. Controller verified stopped through AWS; no running/pending EC2 instances
+in us-east-1. Manual fetch completed before shutdown; the redundant local watcher
+fetch later failed, but local six-task summaries and cleanup evidence were verified.
+
+Resume command (original deadline unchanged; worker TTL 25 minutes):
+```bash
+--agent router --run holo-checkpoint-v1 --tasks /home/ubuntu/cua/tasks/takeover_smoke.json --arms holo_checkpoint --shared-checkpoint-plan --seed-key checkpoint-takeover-v1 --max-steps 60 --budget-usd 1.15 --ondemand 5 --spot 0 --stagger 3 --max-consecutive-voids 2 --stop-grace 60
+```
