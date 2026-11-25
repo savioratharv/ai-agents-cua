@@ -649,3 +649,37 @@ its shutdown. Modal app stopped with zero tasks; local and controller watchers
 completed. Controller shutdown returned successfully and the EC2 console then
 independently showed Stopped. The independent deadline timer was cancelled only
 after worker termination was verified. No duplicate controller was launched.
+
+### Authorized 57-task Holo-checkpoint comparison (2026-11-25)
+
+User authorized our method on Atharv's same 57 tasks, with two repeats as proposed:
+114 new attempts. Method frozen as `holo_checkpoint`: one Opus checkpoint plan,
+Holo executes and reports progress, Opus repairs on escalation, Holo resumes with
+repair actions in its ongoing history. No rubric_repair changes are enabled.
+Task list is unchanged `tasks/g4.json`; no held-out tasks. Seed key `g4` matches
+historical G4 and g4-gap60. Run name `holo-checkpoint-g4-v1`, 60-step cap.
+
+Reuse historical G4 base/plan/stall/verify results (57 tasks, two repeats,
+30-step limit), G3 Opus results (57-task overlap across g3-opus and
+ g3-opus-always, single repeat), and g4-gap60 plan_stall (21 tasks, two repeats,
+60-step limit). Do not label the full 57-task comparison a matched plan_stall
+experiment. Historical controls differ in hardware, code vintage and, for G4,
+step limit. The development set was outcome-selected; report that bias and
+cluster uncertainty by task rather than treating repeats as independent tasks.
+
+Estimated incremental spend $15–26: API $10–15, Modal $4–8, AWS $1–3. User
+confirmed those remaining allocations after restricted AWS billing access was
+denied. Eight t3.medium workers, existing t3.medium controller, one L40S,
+max_num_seqs=8 and max_containers=1. API stopping threshold $12.50 leaves
+$2.50 for in-flight usage against the $15 allocation; this is not a provider
+hard billing cap. Independent 180-minute run deadline, 45-minute worker TTL,
+controller shutdown backstop at 195 minutes. Stop on two agent/evaluator errors
+or two invalid repairs, not on unfavorable success scores. Incomplete attempts
+remain explicitly unscored; no automatic paid retries. Complete plans are
+charged to method cost, including any caching adjustment. GPU cost separate.
+
+Planned arguments:
+`--agent router --run holo-checkpoint-g4-v1 --tasks /home/ubuntu/cua/tasks/g4.json --arms holo_checkpoint --shared-checkpoint-plan --seed-key g4 --repeats 2 --max-steps 60 --budget-usd 12.5 --ondemand 8 --spot 0 --stagger 3 --max-consecutive-voids 2 --stop-grace 30`.
+
+No changes to unrelated active AWS machines; cleanup is scoped to this run's
+workers and Modal Holo app, then stops the existing controller.
