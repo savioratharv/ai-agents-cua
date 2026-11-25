@@ -1,7 +1,7 @@
 """Holo-3.1-9B as an OSWorld agent, following H Company's documented function-calling loop
 (hub.hcompany.ai/models-api/build-an-agent): system prompt, the task as a plain user message, one
-<observation> screenshot message per step, at most 3 screenshots kept (older ones become
-"[screenshot evicted]"), temperature 0.8, thinking on, past reasoning dropped
+<observation> screenshot message per step, the step-0 screenshot plus the latest five kept (H recommends
+the last 3; we match UI-Mate's window for parity; older ones become "[screenshot evicted]"), temperature 0.8, thinking on, past reasoning dropped
 (only content and tool calls go back into the history), one role="tool" result per executed call.
 
 H publishes only `click(element, x, y)` and `answer(content)`; the other tools follow the same style.

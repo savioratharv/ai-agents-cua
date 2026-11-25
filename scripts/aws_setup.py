@@ -1,6 +1,6 @@
 """One-time AWS setup for the OSWorld runs (us-east-1, default VPC). Free: creates no instances.
 
-Run once with the current (root) credentials:
+Run once with an account admin's credentials (an admin IAM user or role, not the root user's keys):
     uv run --with boto3 python scripts/aws_setup.py            # show what it would do
     uv run --with boto3 python scripts/aws_setup.py --apply    # do it
 

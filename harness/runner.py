@@ -1,7 +1,7 @@
 """Run OSWorld tasks with one agent on many VMs at once (G1 and later gates).
 
 Episode timing matches the earlier runs (OSWorld's lib_run_single): reset, wait 60 s, then per step
-predict -> execute each action with a 5 s pause, at most 30 model calls; then settle 20 s and run
+predict -> execute each action with a 5 s pause, at most --max-steps model calls (default 30); then settle 20 s and run
 OSWorld's env.evaluate().
 
 One worker thread per VM slot; slots are on-demand or spot. Attempts come from one queue, longest tasks
