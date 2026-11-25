@@ -43,7 +43,32 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
-**Follow-up status:** `rubric_repair` adds explicit verification rubrics and bounded, evidence-based recovery handback. Its first smoke test stopped early on two planner JSON parsing errors; no tasks reached evaluation. The parser and failure-cost logging were subsequently fixed offline, without a paid rerun. See [implementation and limitations](EXPERIMENTS_SIDDHARTH.md#rubric-guided-recovery-implemented-not-evaluated-2026-11-25). The tables below describe earlier commits, not this candidate.
+### Rubric-guided repair rerun (2026-11-25)
+
+`rubric-repair-v2` tested six development tasks from `tasks/takeover_smoke.json`
+at commit `a4a9065`: **3 passes, 2 scored failures, 1 evaluator error**. Opus API
+cost was **$0.75390** (six fresh plans plus 16 recovery calls), including the
+unscored attempt. This is **38.7% more API cost** than `holo-checkpoint-v1`.
+On the five tasks with valid scores in both runs, both methods passed **3/5**;
+historical Opus-only passed **5/5**. There is no demonstrated improvement.
+
+All six plans parsed successfully, but the stricter completion gate blocked
+58 completion claims. Holo often put multiple checkpoint confirmations into
+free-text evidence while reporting only one checkpoint ID. Two tasks passed at
+the step cap after repeated blocked completion. Both targeted hard tasks still
+failed; the references recovery ended UNRESOLVED, and the chart task never
+received corrective actions. The formatting task has no valid score because
+OSWorld postconfiguration failed during evaluation.
+
+GPU-only deployment-window upper estimate: **$1.05690**, reported separately
+from API. Worker base compute: **$0.08507**, excluding controller, CPU credits,
+disks, IP/network and Modal CPU/RAM/storage. All six workers terminated, Modal
+stopped with zero tasks, and the controller independently confirmed stopped.
+Do not expand this candidate yet; retain the earlier Holo-checkpoint method as
+the stronger smoke-test candidate. These are adaptive development tasks and
+historical controls, not a fresh matched Opus-only comparison.
+
+Exact command, per-task costs and limitations: [rerun report](EXPERIMENTS_SIDDHARTH.md#rubric-rerun-result-2026-11-25).
 
 ### Holo progress checks with Opus repair (6-task smoke, 2026-11-25)
 

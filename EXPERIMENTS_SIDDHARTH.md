@@ -558,3 +558,94 @@ OSWorld task files remain on the controller. No model/VM rerun of the fix yet.
 Controller `sudo shutdown -h now` returned successfully after results were fetched;
 the EC2 page became blank during final verification, so final controller state
 was not independently confirmed. The 50-minute shutdown backstop was also armed.
+
+### Authorized rubric rerun (2026-11-25)
+
+User requested “re run quickly”. New run rubric-repair-v2, code a4a9065, same six
+tasks/seeds and limits as v1, fresh plans fully charged to this run. No reuse of
+failed attempt output. All 44 controller tests passed before launch. Estimated
+additional spend below $3; API stopping threshold $1.25, 35-minute independent
+cleanup deadline/worker TTL, controller shutdown at 50 minutes, same early-stop
+watcher. Prior controller was independently confirmed stopped before this restart.
+
+### Rubric rerun result (2026-11-25)
+
+Run `rubric-repair-v2`, execution commit `a4a9065`. Runner started 08:25:36 UTC
+and finished 08:57:34 UTC. All six plans parsed; no agent errors or invalid
+repairs. Outcome: **3 passes, 2 scored failures, 1 evaluator error**. Only five
+attempts have valid scores. No additional paid retry was started.
+
+```bash
+export DEFAULT_TTL_MINUTES=35
+.venv/bin/python -u -m harness.runner \
+  --agent router --run rubric-repair-v2 \
+  --tasks /home/ubuntu/cua/tasks/takeover_smoke.json \
+  --arms rubric_repair --shared-checkpoint-plan \
+  --seed-key checkpoint-takeover-v1 --max-steps 60 \
+  --budget-usd 1.25 --ondemand 6 --spot 0 --stagger 3 \
+  --max-consecutive-voids 2 --stop-grace 60
+```
+
+| Task prefix | Outcome | Steps | Opus API USD |
+|---|---|---:|---:|
+| 0810415c — Writer spacing | Pass | 28 | 0.02754 |
+| 7e429b8d — Calc lookup | Pass at cap | 60 | 0.02857 |
+| 1de60575 — Calc pivot | Pass at cap | 60 | 0.19063 |
+| adf5e2c3 — Writer references | Fail | 57 | 0.24804 |
+| 0326d92d — Calc chart | Fail at cap | 60 | 0.03548 |
+| b21acd93 — Writer formatting | Evaluator error; unscored | 36 | 0.22364 |
+| **Total** | **5 valid scores** | **301** | **0.75390** |
+
+API accounting: $0.21649 for six fresh plans, $0.53741 for 16 recovery calls;
+22 calls total, reconciled from trajectories with the runner's final spend log.
+Costs include the evaluator-error attempt. Its error was `eval: RuntimeError:
+Postconfig setup failed` after 20 retries, not an agent error or a scored failure.
+The raw summary omits router accounting for that error row. Consequently
+`scripts/checkpoint_report.py` currently reports only a **$0.53026 subtotal**
+for this run; it must not be interpreted as total spend. The table above adds
+that attempt's $0.22364 persisted trajectory accounting. Raw evidence remains
+local and the original summary is committed without retroactive alteration.
+
+The router performed 12 Opus actions and four handback assessments: two RECOVERED
+and two UNRESOLVED. There were 58 blocked completion claims (lookup 24, pivot 33,
+spacing 1). Holo checkpoint reports: 145 ON_TRACK, 72 MET, 69 UNCERTAIN and three
+NOT_MET. Zero invalid repairs. These are diagnostics, not correctness labels.
+
+The principal interface problem is that a report names one checkpoint, while
+Holo often asserts several checkpoint completions inside its free-text evidence.
+The ledger only records the named ID. This repeatedly blocks DONE, even on tasks
+whose artifacts pass at the cap. Repeated checking also trips the stall detector
+and incurred paid pivot recovery. Adding more Opus calls would not fix this
+contract mismatch economically. A future change should first make multi-checkpoint
+reporting and the completion gate consistent, with offline trajectory checks.
+
+References recovery used five actions, then Opus marked the handback UNRESOLVED:
+its assessment identified a new reference inserted inside the existing entry's
+hyperlink, mangling text/URL. It recommended undo/retry; Holo later claimed
+completion but evaluation failed. Formatting recovery was also UNRESOLVED. Both
+pivot handbacks were RECOVERED. The chart failed without repair actions, so the
+new rubric did not reliably catch every important failure.
+
+Comparison: the previous Holo-checkpoint run cost $0.54368 and passed 4/6. On
+this run's five valid tasks, both methods passed 3/5; historical Opus-only passed
+5/5. New API cost is 38.7% higher, with no demonstrated performance gain. Fresh
+rubric plans also differ from the older cached plans, so effects cannot be
+attributed solely to recovery. Six adaptively reused development tasks and
+historical controls do not establish generalization or performance parity.
+Keep the earlier method as the stronger smoke-test candidate; do not launch a
+larger rubric run based on this result.
+
+Infrastructure: one L40S deployment 08:25:10–08:57:40 UTC (1,950 seconds) bounds
+GPU-only cost at $1.05690 at $0.000542/sec. Six t3.medium workers accumulated
+2.045 instance-hours, approximately $0.08507 base compute at $0.0416/hour.
+API + these two components total approximately $1.89587; this is not a full
+invoice and excludes controller, CPU credits, disks, IP/network and Modal
+CPU/RAM/storage. It also excludes all earlier runs. GPU is reported separately
+because the intended deployment runs Holo locally.
+
+Cleanup verified: all six workers terminated, six TTL schedules removed, zero
+run-tagged worker volumes. Only the controller remained active regionally before
+its shutdown. Modal app stopped with zero tasks; local and controller watchers
+completed. Controller shutdown returned successfully and the EC2 console then
+independently showed Stopped. The independent deadline timer was cancelled only
+after worker termination was verified. No duplicate controller was launched.
