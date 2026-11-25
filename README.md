@@ -4,14 +4,16 @@
 
 **Problem:** small models (about 9B parameters) handle short desktop tasks but fall well behind frontier models on long, multi-app ones.
 
-**The experiment:** a 9B model (Holo-3.1-9B) takes every action. Claude Opus 5.5 is asked for help only occasionally, and only as an advisor: it never moves the mouse.
+**The experiment:** a 9B model (Holo-3.1-9B) executes desktop tasks with occasional Claude Opus 5.5 help. The original G0–G4 experiments use text-only advice. This branch also tests bounded Opus action takeover followed by handback to Holo with the full action history.
 
 **The question:** *how much of the gap between "9B alone" and "Opus alone" does occasional help close, and at what cost* in Opus calls, dollars and screenshots sent to the cloud?
 
-> **Status (2026-11-24):** work in progress. The numbers below come from a dev set. The held-out confirmation run (G5) hasn't been run yet, so treat the dev-set gains as optimistic.
+> **Status (2026-11-25):** work in progress. The numbers below come from a dev set. The held-out confirmation run (G5) hasn't been run yet, so treat the dev-set gains as optimistic.
 >
 > - **Operating rules and setup:** [AGENTS.md](AGENTS.md).
 > - **Per-attempt results** behind every table: `results/<run>/summary.jsonl`.
+
+The setup table below describes the original experiments. The checkpoint smoke tests on this branch use t3.medium workers and a single Modal L40S; each result section records its own configuration. See [experiment notes](EXPERIMENTS_SIDDHARTH.md) for commands, safeguards, and interrupted-run accounting.
 
 ## Setup at a glance
 
