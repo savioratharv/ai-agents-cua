@@ -184,3 +184,24 @@ This small diagnostic cannot establish maintained performance or novelty.
 24 offline tests pass. L40S uses max_num_seqs=8 with existing model/context limits.
 Controller watcher and independent systemd deadline stop the dedicated GPU app
 and this run's tagged workers; the repository's local watcher also fetches results.
+
+### Related work checked before launch
+
+- Step-level Optimization for Efficient Computer-use Agents (2026-04-29):
+  https://arxiv.org/abs/2604.27151 . Learned stuck and milestone monitors trigger
+  strong-model recovery/verification. Its paper reports event-driven monitoring
+  outperforming fixed-interval checking. Our fixed ten-step checks are a simple
+  diagnostic control, not a new monitoring contribution.
+- Falsifiable Commitment Planning for Self-Correcting Web Agents (2026-07-27):
+  https://arxiv.org/abs/2607.24167 . Plan steps carry confirming/falsifying evidence;
+  lightweight tests plus LLM diagnosis trigger localized repair on WebArena.
+  Planning plus evidence checkpoints alone is not novel.
+- LEASH (2026-10-15): https://arxiv.org/abs/2610.22280 . Latent-state uncertainty
+  routes weak-to-strong execution and supports post-handoff oversight. This uses
+  reference success/failure trajectories, not simply self-reported confidence.
+
+Potential subsequent contribution (unproven): training-free screenshot-only
+checkpoint tests with an explicit abstention state, calibrated event-triggered
+verification and bounded advice, evaluated at matched total costs. Need a direct
+comparison against fixed-interval checks and matched-call controls; cannot claim
+novelty or maintained performance from the initial eight attempts.

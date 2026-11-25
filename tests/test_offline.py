@@ -254,7 +254,7 @@ def test_runner_arms_and_paired_seeds(tmp_path):
 def test_checkpoint_checks_do_not_trust_confidence_or_inject_unknown():
     responses = [_resp(tool_calls=[_call(i, "wait")]) for i in range(31)]
     r, holo, adv = _router("checkpoint", responses, ["1. Open Calc; checkpoint: Calc visible",
-        "STATUS: UNKNOWN\nEVIDENCE: cannot tell\nADVICE: guess", 
+        "STATUS: UNKNOWN\nEVIDENCE: cannot tell\nADVICE: guess",
         "STATUS: OFF_TRACK\nEVIDENCE: wrong dialog\nADVICE: Close the dialog.",
         "STATUS: ON_TRACK\nEVIDENCE: Calc visible\nADVICE: none"], max_steps=60)
     for _ in range(31):
