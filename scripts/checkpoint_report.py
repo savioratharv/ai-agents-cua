@@ -1,6 +1,8 @@
 """Paired diagnostic report; uses recorded outcomes only, never feeds them to agents."""
 import argparse
 import json
+import math
+import random
 from collections import defaultdict
 from pathlib import Path
 
@@ -29,5 +31,16 @@ for r in rows:
 complete=[v for v in pairs.values() if 'checkpoint' in v and 'plan_stall' in v]
 out['paired']={'n':len(complete),'checkpoint_only_wins':sum(v['checkpoint'] and not v['plan_stall'] for v in complete),
                'plan_stall_only_wins':sum(v['plan_stall'] and not v['checkpoint'] for v in complete)}
-out['caveat']='Small development diagnostic, not evidence of non-inferiority or novelty. GPU/AWS and initialization costs must be reported separately.'
+if complete:
+    diffs=[int(v['checkpoint'])-int(v['plan_stall']) for v in complete]
+    wins=sum(d==1 for d in diffs); losses=sum(d==-1 for d in diffs)
+    discordant=wins+losses
+    pvalue=min(1.0,2*sum(math.comb(discordant,k) for k in range(min(wins,losses)+1))/2**discordant) if discordant else 1.0
+    rng=random.Random(20261124)
+    boots=sorted(sum(rng.choice(diffs) for _ in diffs)/len(diffs) for _ in range(10000))
+    out['paired'].update(success_difference=sum(diffs)/len(diffs),mcnemar_exact_p=pvalue,
+                         task_bootstrap_95_ci=[boots[249],boots[9749]])
+out['gap_closed']=None
+out['caveat']='Small development diagnostic; bootstrap is especially unreliable with only four tasks. No evidence of non-inferiority or novelty. No matched base/Opus arms for gap-closed. GPU/AWS and initialization costs must be reported separately.'
+
 print(json.dumps(out,indent=2))
