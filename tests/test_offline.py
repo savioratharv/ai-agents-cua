@@ -282,3 +282,50 @@ def test_checkpoint_plan_is_identical_across_paired_arms(tmp_path):
 def test_checkpoint_malformed_status_does_not_trigger():
     from harness.router import parse_checkpoint
     assert parse_checkpoint("probably wrong\nADVICE: click it")[0] == "UNKNOWN"
+
+
+def test_takeover_continuous_history_and_bounded_actions():
+    replies = ['plan', 'STATUS: OFF_TRACK\nEVIDENCE: wrong dialog\nADVICE: close it'] + [
+        json.dumps({'name': 'hotkey', 'args': {'keys': ['esc']}}),
+        json.dumps({'name': 'click', 'args': {'element': 'font', 'x': 500, 'y': 100}}),
+        json.dumps({'name': 'type', 'args': {'text': '12'}})]
+    r, holo, adv = _router('checkpoint_takeover', [
+        _resp(tool_calls=[_call(1, 'wait')]), _resp(tool_calls=[_call(2, 'hotkey', keys=['enter'])])], replies)
+    r.predict('Task', {'screenshot': png('initial')})
+    original = holo.messages[1]
+    r.step = 10
+    for label in ['wrong dialog', 'closed dialog', 'font selected']:
+        response, actions = r.predict('Task', {'screenshot': png(label)})
+        assert len(actions) == 1 and json.loads(response)['router'][-1]['actor'] == 'opus'
+    assert r.step == 13 and r.stats['repair_actions'] == 3 and len(holo.client.requests) == 1
+    r.predict('Task', {'screenshot': png('font repaired')})
+    assert r.step == 14 and r.stats['handoffs'] == 1
+    assert holo.messages[1] == original and holo.turn == 5
+    calls = [c for m in holo.messages for c in (m.get('tool_calls') or []) if c['id'].startswith('repair_')]
+    assert [c['function']['name'] for c in calls] == ['hotkey', 'click', 'type']
+    results = [m for m in holo.messages if m['role'] == 'tool' and m['tool_call_id'].startswith('repair_')]
+    assert len(results) == 3
+    assert all('inspect the next screenshot' in m['content'] for m in results)
+    assert r.stats['opus_calls'] == 5 and r.stats['opus_usd'] == .05
+
+
+def test_takeover_invalid_or_finish_cannot_end_episode():
+    for reply in ['not json', '{"name":"answer","args":{"content":"done"}}', '[]']:
+        r, holo, adv = _router('checkpoint_takeover', [
+            _resp(tool_calls=[_call(1, 'wait')]), _resp(tool_calls=[_call(2, 'wait')])],
+            ['plan', 'STATUS: OFF_TRACK\nEVIDENCE: wrong dialog', reply])
+        r.predict('Task', {'screenshot': png('initial')})
+        r.step = 10
+        assert r.predict('Task', {'screenshot': png('wrong')})[1] == ['WAIT']
+        assert r.stats['repair_invalid'] == 1 and r.stats['handoffs'] == 1
+        assert r.stats['repair_actions'] == 0
+
+
+def test_takeover_unknown_does_not_act():
+    r, holo, adv = _router('checkpoint_takeover', [
+        _resp(tool_calls=[_call(1, 'wait')]), _resp(tool_calls=[_call(2, 'wait')])],
+        ['plan', 'STATUS: UNKNOWN\nEVIDENCE: hidden state'])
+    r.predict('Task', {'screenshot': png('initial')})
+    r.step = 10
+    r.predict('Task', {'screenshot': png('different')})
+    assert r.stats['takeovers'] == 0 and len(holo.client.requests) == 2

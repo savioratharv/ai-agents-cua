@@ -8,6 +8,7 @@ from pathlib import Path
 
 p=argparse.ArgumentParser()
 p.add_argument('run',type=Path)
+p.add_argument('--treatment', default='checkpoint')
 a=p.parse_args()
 rows=[json.loads(line) for line in (a.run/'summary.jsonl').read_text().splitlines() if line.strip()]
 by_arm=defaultdict(list)
@@ -24,15 +25,19 @@ for arm,items in by_arm.items():
       'standalone_api_usd':round(sum(r.get('opus_usd',0)+ (r.get('shared_plan_usd',0) if r.get('shared_plan_reused') else 0) for r in routers),5),
       'checkpoint_checks':sum(r.get('checkpoint_checks',0) for r in routers),
       'checkpoint_unknown':sum(r.get('checkpoint_unknown',0) for r in routers),
+      'repair_actions':sum(r.get('repair_actions',0) for r in routers),
+      'takeovers':sum(r.get('takeovers',0) for r in routers),
+      'handoffs':sum(r.get('handoffs',0) for r in routers),
+      'repair_invalid':sum(r.get('repair_invalid',0) for r in routers),
       'advice_interventions':sum(r.get('advice',0) for r in routers)}
 pairs=defaultdict(dict)
 for r in rows:
     if r.get('status')=='done':pairs[(r['task'],r['repeat'])][r['arm']]=r.get('score',0)>=1
-complete=[v for v in pairs.values() if 'checkpoint' in v and 'plan_stall' in v]
-out['paired']={'n':len(complete),'checkpoint_only_wins':sum(v['checkpoint'] and not v['plan_stall'] for v in complete),
-               'plan_stall_only_wins':sum(v['plan_stall'] and not v['checkpoint'] for v in complete)}
+complete=[v for v in pairs.values() if a.treatment in v and 'plan_stall' in v]
+out['paired']={'n':len(complete),'checkpoint_only_wins':sum(v[a.treatment] and not v['plan_stall'] for v in complete),
+               'plan_stall_only_wins':sum(v['plan_stall'] and not v[a.treatment] for v in complete)}
 if complete:
-    diffs=[int(v['checkpoint'])-int(v['plan_stall']) for v in complete]
+    diffs=[int(v[a.treatment])-int(v['plan_stall']) for v in complete]
     wins=sum(d==1 for d in diffs); losses=sum(d==-1 for d in diffs)
     discordant=wins+losses
     pvalue=min(1.0,2*sum(math.comb(discordant,k) for k in range(min(wins,losses)+1))/2**discordant) if discordant else 1.0

@@ -193,7 +193,7 @@ class HoloAgent:
             self.finish_call = None
 
     # -- OSWorld agent interface ---------------------------------------------------------------
-    def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
+    def observe(self, instruction: str, obs: dict) -> None:
         if not self.messages:
             self.messages = [{"role": "system", "content": SYSTEM_PROMPT},
                              {"role": "user", "content": instruction + self.task_suffix}]
@@ -208,6 +208,28 @@ class HoloAgent:
             {"type": "text", "text": "\n</observation>"},
         ]})
         self._trim_images()
+
+    def record_external_action(self, instruction: str, obs: dict, name: str, args: dict) -> str:
+        """Continue the same trajectory with a controller-selected action, without a Holo call.
+
+        The runner executes the returned command. The next observation supplies its outcome;
+        the tool result records dispatch, never claims that the intended UI change succeeded.
+        """
+        action = self.to_action(name, args)
+        if action in ("DONE", "FAIL"):
+            raise ValueError("Repair actions cannot finish the episode")
+        self.observe(instruction, obs)
+        self.turn += 1
+        call_id = f"repair_{self.turn}"
+        self.messages.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": call_id, "type": "function", "function": {
+                "name": name, "arguments": json.dumps(args, ensure_ascii=False)}}]})
+        self.pending_tool_results.append((call_id, "Action dispatched; inspect the next screenshot for its outcome."))
+        self.last_parsed = [{"name": name, "args": args}]
+        return action
+
+    def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
+        self.observe(instruction, obs)
         self.turn += 1
         self.finish_call = None
         resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=TOOLS,

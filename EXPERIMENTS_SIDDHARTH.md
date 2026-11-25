@@ -261,3 +261,30 @@ charges. Refresh the controller's public IP before reconnecting after restart.
 
 Results and code through ce036e9 are also saved on the controller's branch.
 Local final cleanup notes are newer; no GitHub push was performed.
+
+## Checkpoint takeover smoke v1 (prepared 2026-11-25)
+
+User requested bounded direct Opus repair and a continuous handback history, then
+expanded the smoke test slightly and requested an early stop for major failures.
+Run target: `checkpoint-takeover-v1`, six G4 development tasks from
+`tasks/takeover_smoke.json`, paired `plan_stall` and `checkpoint_takeover`, 60 total
+steps per attempt. The original four tasks are retained; two additional tasks
+were sampled without reading outcomes. This is adaptive development, not held-out.
+
+Treatment: same shared initial checkpoint plan; check every ten steps or on the
+existing repeated-action/still-screen signal, with four-step cooldown and at most
+six checks. OFF_TRACK starts at most two repair bursts of three actions each.
+Opus returns one action in Holo's normalized-coordinate tool schema. The existing
+executor runs it, and the action is appended to Holo's assistant/tool history
+alongside its observation. No history reset, no fabricated success or private
+reasoning. The next screenshot is authoritative. Opus can hand back early;
+malformed replies and attempted finish calls hand back without executing them.
+After the burst cap, further off-track checks may provide advice only.
+
+Planned envelope: $5–10 across services, API threshold $3, 45-minute independent
+cleanup deadline, eight t3.medium worker slots, one existing t3.medium controller,
+one L40S with max one container. Watcher additionally stops for two agent/evaluator
+failures or two invalid repair outputs. Global API threshold can overshoot by
+in-flight calls; the margin is retained within the overall smoke estimate.
+Local handoff/router tests pass; two existing runner tests require remote OSWorld
+fixtures and must pass on the controller before launch. No run results yet.

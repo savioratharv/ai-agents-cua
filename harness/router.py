@@ -34,10 +34,11 @@ import anthropic
 import numpy as np
 from PIL import Image
 
+from harness.holo_agent import TOOLS as HOLO_TOOLS
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover")
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 
@@ -80,6 +81,15 @@ STATUS: ON_TRACK, OFF_TRACK, or UNKNOWN
 EVIDENCE: one sentence naming visible evidence and the relevant checkpoint
 ADVICE: only if OFF_TRACK, at most four short sentences of concrete next actions, without coordinates.
 Do not claim to know hidden application state."""
+REPAIR_PROMPT = """You temporarily control an Ubuntu desktop to repair a visibly off-track task.
+Choose exactly ONE next action using the supplied tool schema. Coordinates are normalized integers
+0..1000 relative to the screenshot (not pixels). Use only the screenshot, task, plan and action history.
+Do not treat attempted actions as successful. Do not finish the task or provide arbitrary code.
+If the visible problem is repaired and the smaller model can continue, return
+{"handoff": true, "state": "visible evidence and next unfinished plan step"}.
+Otherwise return exactly one JSON object {"name": "tool name", "args": {"tool arguments"}}.
+No markdown. Available tools:
+""" + json.dumps([t for t in HOLO_TOOLS if t["function"]["name"] not in ("answer", "infeasible")])
 _PLAN_LOCK = threading.Lock()
 
 
@@ -176,8 +186,11 @@ class Router:
         self.still_run = 0
         self.last_advice_step = -10 ** 6
         self.plan = ""
+        self.repair_left = 0
+        self.repair_reason = ""
+        self.handback_pending = False
         self.stats = {"opus_calls": 0, "opus_usd": 0.0, "screens_sent": 0, "advice": 0, "verifies": 0,
-                      "rejections": 0, "plan": 0, "checkpoint_checks": 0, "checkpoint_unknown": 0, "triggers": []}
+                      "rejections": 0, "plan": 0, "checkpoint_checks": 0, "checkpoint_unknown": 0, "takeovers": 0, "repair_actions": 0, "handoffs": 0, "repair_invalid": 0, "triggers": []}
 
     def _recent(self, n: int = 8) -> str:
         return "\n".join(self.history[-n:]) or "(no actions yet)"
@@ -205,12 +218,40 @@ class Router:
             return f"it has used {self.stall_step} of its {self.max_steps} steps without finishing"
         return None
 
+    def _repair(self, instruction: str, obs: dict):
+        reply = self._opus("repair", REPAIR_PROMPT,
+                           f"Task: {instruction}\nPlan: {self.plan}\n"
+                           f"Failure evidence: {self.repair_reason}\n"
+                           f"Recent actions (attempts, not proof of success):\n{self._recent(20)}\n"
+                           f"Repair actions remaining: {self.repair_left}", obs["screenshot"])
+        try:
+            choice = json.loads(reply)
+            if choice.get("handoff") is True:
+                self.repair_left = 0
+                self.holo.note = "Recovery observation (verify against current screen): " + str(choice.get("state", ""))[:1000]
+                return None
+            name, args = choice["name"], choice["args"]
+            if not isinstance(args, dict):
+                raise ValueError("Repair arguments must be an object")
+            action = self.holo.record_external_action(instruction, obs, name, args)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            self.stats["repair_invalid"] += 1
+            self.events.append({"repair_invalid": True, "step": self.step})
+            self.repair_left = 0
+            return None
+        self.repair_left -= 1
+        self.step += 1
+        self.stats["repair_actions"] += 1
+        self.history.append(f"step {self.step}: {name}({json.dumps(args, ensure_ascii=False)})")
+        self.events.append({"actor": "opus", "step": self.step, "name": name, "args": args})
+        return json.dumps({"calls": [{"name": name, "args": args}], "router": self.events}), [action]
+
     def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
         self.events: list[dict] = []
         png = obs["screenshot"]
         task_text = f"Task: {instruction}"
 
-        if self.arm in ("plan", "plan_stall", "checkpoint") and self.step == 0:
+        if self.arm in ("plan", "plan_stall", "checkpoint", "checkpoint_takeover") and self.step == 0:
             prompt = CHECKPOINT_PLAN_PROMPT if self.shared_plan_dir else PLAN_PROMPT
             # Same initial plan for paired arms, generated only once. Cache is scoped to this run.
             with _PLAN_LOCK:
@@ -232,18 +273,44 @@ class Router:
                     self.stats["plan"] += 1
             self.holo.task_suffix = f"\n\nA more capable assistant suggests this plan:\n{self.plan}"
 
-        if (self.arm == "checkpoint" and self.step > 0 and self.step % 10 == 0
+        takeover = self.arm == "checkpoint_takeover"
+        why = self._stall_signal(png) if takeover and self.step > 0 else None
+        check_due = self.step > 0 and (self.step % 10 == 0 or (takeover and why))
+        if (self.arm in ("checkpoint", "checkpoint_takeover") and not self.repair_left
+                and not self.handback_pending and check_due
+                and self.step - self.last_advice_step >= COOLDOWN
                 and self.stats["checkpoint_checks"] < self.max_advice):
             reply = self._opus("checkpoint", CHECKPOINT_PROMPT.format(max_steps=self.max_steps),
                                f"{task_text}\n\nPlan and checkpoints:\n{self.plan}\n\nRecent actions:\n{self._recent()}", png)
+            self.last_advice_step = self.step
             self.stats["checkpoint_checks"] += 1
             status, advice = parse_checkpoint(reply)
             self.stats["checkpoint_unknown"] += status == "UNKNOWN"
             self.events.append({"checkpoint_status": status, "step": self.step})
-            if status == "OFF_TRACK" and advice:
-                self.holo.note = advice
-                self.stats["advice"] += 1
+            if status == "OFF_TRACK":
                 self.stats["triggers"].append({"step": self.step, "why": "checkpoint visibly off track"})
+                if takeover and self.stats["takeovers"] < 2:
+                    self.stats["takeovers"] += 1
+                    self.repair_left = min(3, self.max_steps - self.step)
+                    self.repair_reason = reply
+                    self.handback_pending = True
+                elif advice:
+                    self.holo.note = advice
+                    self.stats["advice"] += 1
+
+        if self.repair_left:
+            result = self._repair(instruction, obs)
+            if result is not None:
+                return result
+        if self.handback_pending:
+            self.handback_pending = False
+            self.stats["handoffs"] += 1
+            self.last_advice_step = self.step
+            self.holo.note += ("\nContinue the original task and plan from the current screenshot. "
+                               "The preceding actions are part of this same trajectory. "
+                               "Check their visible effects; do not repeat completed work. "
+                               "The repair action allowance has ended; this does not prove the problem is fixed.")
+            self.events.append({"handoff": "holo", "step": self.step})
 
         if self.arm in ("stall", "random", "plan_stall") and self.step > 0:
             why = self._stall_signal(png) if self.arm != "random" else (
