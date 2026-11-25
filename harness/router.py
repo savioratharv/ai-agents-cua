@@ -38,7 +38,7 @@ from harness.holo_agent import TOOLS as HOLO_TOOLS
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint")
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 
@@ -180,6 +180,8 @@ class Router:
 
     def reset(self, *args, **kwargs) -> None:
         self.holo.reset(*args, **kwargs)
+        self.holo.check_progress = self.arm == "holo_checkpoint"
+        self.uncertain_run = 0
         self.step = 0
         self.history: list[str] = []
         self.prev_small = None
@@ -190,7 +192,7 @@ class Router:
         self.repair_reason = ""
         self.handback_pending = False
         self.stats = {"opus_calls": 0, "opus_usd": 0.0, "screens_sent": 0, "advice": 0, "verifies": 0,
-                      "rejections": 0, "plan": 0, "checkpoint_checks": 0, "checkpoint_unknown": 0, "takeovers": 0, "repair_actions": 0, "handoffs": 0, "repair_invalid": 0, "triggers": []}
+                      "rejections": 0, "plan": 0, "checkpoint_checks": 0, "checkpoint_unknown": 0, "takeovers": 0, "repair_actions": 0, "handoffs": 0, "repair_invalid": 0, "holo_checks": 0, "holo_missing": 0, "holo_not_met": 0, "holo_uncertain": 0, "triggers": []}
 
     def _recent(self, n: int = 8) -> str:
         return "\n".join(self.history[-n:]) or "(no actions yet)"
@@ -218,8 +220,23 @@ class Router:
             return f"it has used {self.stall_step} of its {self.max_steps} steps without finishing"
         return None
 
+    def _start_local_repair(self, reason: str):
+        self.stats["takeovers"] += 1
+        self.stats["triggers"].append({"step": self.step, "why": reason})
+        self.repair_left = min(3, self.max_steps - self.step)
+        self.repair_reason = reason
+        self.handback_pending = True
+        self.uncertain_run = 0
+        self.holo.note = "Repair trigger (not proof of failure): " + reason
+
     def _repair(self, instruction: str, obs: dict):
-        reply = self._opus("repair", REPAIR_PROMPT,
+        prompt = REPAIR_PROMPT
+        if self.arm == "holo_checkpoint":
+            prompt += ("\nThe trigger is an UNVERIFIED Holo report or cheap stall signal. Diagnose it from "
+                       "the current screenshot and choose the first repair action in this same response. "
+                       "If no repair is warranted, hand back. All recent action coordinates are normalized "
+                       "0..1000 in both axes, not 1280x720 pixels.")
+        reply = self._opus("repair", prompt,
                            f"Task: {instruction}\nPlan: {self.plan}\n"
                            f"Failure evidence: {self.repair_reason}\n"
                            f"Recent actions (attempts, not proof of success):\n{self._recent(20)}\n"
@@ -251,7 +268,7 @@ class Router:
         png = obs["screenshot"]
         task_text = f"Task: {instruction}"
 
-        if self.arm in ("plan", "plan_stall", "checkpoint", "checkpoint_takeover") and self.step == 0:
+        if self.arm in ("plan", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint") and self.step == 0:
             prompt = CHECKPOINT_PLAN_PROMPT if self.shared_plan_dir else PLAN_PROMPT
             # Same initial plan for paired arms, generated only once. Cache is scoped to this run.
             with _PLAN_LOCK:
@@ -272,6 +289,16 @@ class Router:
                         self.stats["shared_plan_usd"] = self.stats["opus_usd"]
                     self.stats["plan"] += 1
             self.holo.task_suffix = f"\n\nA more capable assistant suggests this plan:\n{self.plan}"
+
+        local_monitor = self.arm == "holo_checkpoint"
+        if local_monitor and self.step > 0:
+            signal = self._stall_signal(png)
+            # No elapsed-step-only escalation: use actual repetition or still-screen evidence.
+            if signal and signal.startswith("it has used"):
+                signal = None
+            if (signal and not self.repair_left and not self.handback_pending
+                    and self.stats["takeovers"] < 2 and self.step - self.last_advice_step >= COOLDOWN):
+                self._start_local_repair("Unverified stall signal: " + signal)
 
         takeover = self.arm == "checkpoint_takeover"
         why = self._stall_signal(png) if takeover and self.step > 0 else None
@@ -328,6 +355,29 @@ class Router:
 
         self.step += 1
         response, actions = self.holo.predict(instruction, obs)
+        if local_monitor:
+            progress = self.holo.last_progress
+            self.stats["holo_checks"] += 1
+            self.stats["holo_missing"] += progress is None
+            status = progress["status"] if progress else "UNCERTAIN"
+            self.stats["holo_not_met"] += status == "NOT_MET"
+            self.stats["holo_uncertain"] += status == "UNCERTAIN"
+            self.uncertain_run = self.uncertain_run + 1 if status == "UNCERTAIN" else 0
+            self.events.append({"holo_checkpoint": progress or {"status": "UNCERTAIN", "evidence": "missing or invalid report"},
+                                "step": self.step})
+            if (self.stats["takeovers"] < 2 and self.step - 1 - self.last_advice_step >= COOLDOWN
+                    and (status == "NOT_MET" or self.uncertain_run >= 2)):
+                reason = "Unverified Holo checkpoint report: " + json.dumps(progress or {"status": "UNCERTAIN", "evidence": "two missing or uncertain reports"})
+                self.holo.discard_last_actions("Repair controller is checking this state before any proposed action runs.")
+                self.step -= 1  # proposed Holo action was not executed; repair uses this same episode step
+                self._start_local_repair(reason)
+                repaired = self._repair(instruction, obs)
+                if repaired is not None:
+                    return repaired
+                # Early handback needs a fresh Holo response on the next turn. Never execute the discarded action.
+                self.step += 1
+                return json.dumps({"router": self.events, "intercepted": True}), ["WAIT"]
+
         for c in getattr(self.holo, "last_parsed", []):
             args = {k: v for k, v in (c.get("args") or {}).items()}
             self.history.append(f"step {self.step}: {c.get('name')}({json.dumps(args, ensure_ascii=False)[:200]})"

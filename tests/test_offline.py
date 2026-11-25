@@ -362,3 +362,67 @@ def test_takeover_early_handback_preserves_history():
     assert r.stats['handoffs'] == 1 and r.stats['repair_actions'] == 0
     assert 'Dialog now closed' in json.dumps(holo.messages)
     assert len(holo.messages) > 5 and holo.turn == 2
+
+
+def _progress(status):
+    return {'status': status, 'checkpoint': 'select text', 'evidence': 'current visible selection'}
+
+
+def test_holo_monitor_uses_action_call_without_opus_checks():
+    r, holo, adv = _router('holo_checkpoint', [
+        _resp(tool_calls=[_call(1, 'click', element='text', x=500, y=500, progress=_progress('ON_TRACK'))]),
+        _resp(tool_calls=[_call(2, 'answer', content='done', progress=_progress('MET'))])], ['plan'])
+    r.predict('Task', {'screenshot': png('initial')})
+    assert r.predict('Task', {'screenshot': png('finished')})[1] == ['DONE']
+    assert r.stats['opus_calls'] == 1 and r.stats['checkpoint_checks'] == 0
+    assert r.stats['holo_checks'] == 2 and r.stats['holo_missing'] == 0
+    tools = holo.client.requests[0]['tools']
+    assert all('progress' in t['function']['parameters']['required'] for t in tools)
+    assert 'progress' not in holo.last_parsed[0]['args']
+
+
+def test_holo_failure_intercepts_action_and_preserves_honest_history():
+    r, holo, adv = _router('holo_checkpoint', [
+        _resp(tool_calls=[_call(1, 'type', text='DO NOT EXECUTE', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_progress('ON_TRACK'))])],
+        ['plan', '{"name":"hotkey","args":{"keys":["esc"]}}',
+         '{"handoff":true,"state":"Wrong dialog closed; resume selecting text."}'])
+    response, actions = r.predict('Task', {'screenshot': png('wrong dialog')})
+    assert actions == ["import pyautogui; pyautogui.hotkey('esc')"]
+    assert r.step == 1 and r.stats['takeovers'] == 1 and r.stats['holo_not_met'] == 1
+    assert not any('DO NOT EXECUTE' in a for a in actions)
+    tool_results = [m for m in holo.messages if m['role'] == 'tool']
+    assert tool_results[0]['content'].startswith('NOT EXECUTED:')
+    assert len(r.history) == 1 and 'hotkey' in r.history[0]
+    r.predict('Task', {'screenshot': png('closed dialog')})
+    assert r.stats['handoffs'] == 1 and r.stats['checkpoint_checks'] == 0
+    assert 'Wrong dialog closed' in json.dumps(holo.messages)
+    assert r.stats['opus_calls'] == 3  # initial plan + two repair responses, no paid checker
+
+
+def test_holo_uncertainty_needs_two_reports_and_repair_cap_holds():
+    r, holo, adv = _router('holo_checkpoint', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('UNCERTAIN'))]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_progress('UNCERTAIN'))])],
+        ['plan', '{"name":"hotkey","args":{"keys":["esc"]}}'])
+    r.predict('Task', {'screenshot': png('a')})
+    assert r.stats['takeovers'] == 0
+    r.predict('Task', {'screenshot': png('b')})
+    assert r.stats['takeovers'] == 1 and r.step == 2
+    assert r.stats['holo_uncertain'] == 2
+    r.repair_left = 0
+    r.handback_pending = False
+    r.stats['takeovers'] = 2
+    holo.client.responses.append(_resp(tool_calls=[_call(3, 'wait', progress=_progress('NOT_MET'))]))
+    r.predict('Task', {'screenshot': png('c')})
+    assert r.stats['takeovers'] == 2 and r.stats['opus_calls'] == 2
+
+
+def test_holo_missing_reports_are_not_treated_as_success():
+    r, holo, adv = _router('holo_checkpoint', [
+        _resp(tool_calls=[_call(1, 'wait')]), _resp(tool_calls=[_call(2, 'wait')])],
+        ['plan', '{"handoff":true,"state":"No visible failure."}'])
+    r.predict('Task', {'screenshot': png('a')})
+    r.predict('Task', {'screenshot': png('b')})
+    assert r.stats['holo_missing'] == 2 and r.stats['takeovers'] == 1
+    assert r.stats['repair_actions'] == 0 and r.step == 2

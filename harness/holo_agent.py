@@ -15,6 +15,7 @@ OSWorld's agent interface, so the same runner drives this agent and UI-Mate's.
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import re
 from typing import Any
@@ -68,6 +69,27 @@ TOOLS = [
           {"reason": {"type": "string", "description": "Why the task cannot be done"}}, ["reason"]),
 ]
 
+PROGRESS_PROMPT = """
+With every action, report progress against the plan using the required progress object.
+Name the current checkpoint and cite concise evidence visible in THIS screenshot, before your next action.
+MET means the checkpoint is visibly satisfied. ON_TRACK means ordinary progress toward an unfinished
+checkpoint, with no visible failure. NOT_MET means visible contradiction or failed action, not merely
+that a future step is unfinished. UNCERTAIN means you cannot assess progress from visible evidence.
+Never use your confidence or an attempted click as proof. Report NOT_MET when an action failed or
+wrong UI state appeared, so the repair controller can help. Call exactly one action per turn.
+"""
+PROGRESS_TOOLS = copy.deepcopy(TOOLS)
+for _t in PROGRESS_TOOLS:
+    _p = _t["function"]["parameters"]
+    _p["properties"]["progress"] = {
+        "type": "object", "properties": {
+            "status": {"type": "string", "enum": ["MET", "ON_TRACK", "NOT_MET", "UNCERTAIN"]},
+            "checkpoint": {"type": "string", "description": "Current plan checkpoint"},
+            "evidence": {"type": "string", "description": "Short visible evidence from the current screenshot"}},
+        "required": ["status", "checkpoint", "evidence"]}
+    _p["required"].append("progress")
+
+
 KEY_ALIASES = {"control": "ctrl", "cmd": "ctrl", "command": "ctrl", "return": "enter", "escape": "esc",
                "super": "win", "meta": "win", "windows": "win", "option": "alt", "del": "delete",
                "pageup": "pgup", "pagedown": "pgdn", "arrowup": "up", "arrowdown": "down",
@@ -98,6 +120,8 @@ class HoloAgent:
         self.messages: list[dict] = []
         self.pending_tool_results: list[tuple[str, str]] = []
         self.turn = 0
+        self.check_progress = False
+        self.last_progress = None
         self.parse_failures = 0
         # Router hooks (unused when Holo runs alone): text added to the task message before step 1, a note
         # shown with the next observation, and the id/args of a finishing call the router may reject.
@@ -195,7 +219,7 @@ class HoloAgent:
     # -- OSWorld agent interface ---------------------------------------------------------------
     def observe(self, instruction: str, obs: dict) -> None:
         if not self.messages:
-            self.messages = [{"role": "system", "content": SYSTEM_PROMPT},
+            self.messages = [{"role": "system", "content": SYSTEM_PROMPT + (PROGRESS_PROMPT if self.check_progress else "")},
                              {"role": "user", "content": instruction + self.task_suffix}]
         for call_id, result in self.pending_tool_results:
             self.messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
@@ -228,11 +252,18 @@ class HoloAgent:
         self.last_parsed = [{"name": name, "args": args}]
         return action
 
+    def discard_last_actions(self, feedback: str) -> None:
+        """A router intercepted this response before execution; close every proposed tool call honestly."""
+        calls = self.messages[-1].get("tool_calls") or []
+        self.pending_tool_results = [(c["id"], "NOT EXECUTED: " + feedback) for c in calls]
+        self.finish_call = None
+
     def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
+        self.last_progress = None
         self.observe(instruction, obs)
         self.turn += 1
         self.finish_call = None
-        resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=TOOLS,
+        resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=PROGRESS_TOOLS if self.check_progress else TOOLS,
                     tool_choice=self.tool_choice, temperature=self.temperature, seed=self.seed * 1000 + self.turn)
         msg = resp.choices[0].message
         calls = list(msg.tool_calls or [])
@@ -247,6 +278,12 @@ class HoloAgent:
         for call in calls:
             try:
                 args = json.loads(call.function.arguments or "{}")
+                if self.check_progress:
+                    progress = args.pop("progress", None)
+                    if (isinstance(progress, dict) and progress.get("status") in
+                            ("MET", "ON_TRACK", "NOT_MET", "UNCERTAIN") and
+                            all(isinstance(progress.get(k), str) and progress[k].strip() for k in ("checkpoint", "evidence"))):
+                        self.last_progress = {k: progress[k][:600] for k in ("status", "checkpoint", "evidence")}
                 action = self.to_action(call.function.name, args)
             except (ValueError, KeyError, TypeError) as error:
                 self.parse_failures += 1

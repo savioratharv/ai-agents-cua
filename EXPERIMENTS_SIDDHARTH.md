@@ -333,3 +333,33 @@ https://docs.aws.amazon.com/prescriptive-guidance/latest/optimize-costs-microsof
 This excludes controller time, T3 CPU credits, disk/IP/network charges and is not
 an invoice. GPU-only deployment-to-stop bound is $0.94633; physical logged API
 is $1.58508. Do not report these partial components as a reconciled total bill.
+
+## Holo-monitored repair smoke (authorized 2026-11-25)
+
+User requested a quick test of Opus planning, Holo progress checking, and Opus
+repair, specifically to establish a cost benefit. Target additional spend below
+$5; six tasks, one new arm `holo_checkpoint`, no fresh control arms. Reuse the six
+`takeover_smoke.json` tasks, seed key `checkpoint-takeover-v1`, and exact cached
+Opus plans from that run. Physical plan cost is zero on replay, but charge the
+original $0.21728 planning cost to this method's standalone comparison. All
+comparisons with plan_stall, checkpoint_takeover, and Opus-only are historical,
+not concurrent randomized comparisons; do not present them as a fresh paired run.
+
+Holo emits a required progress object within its ordinary action call: checkpoint,
+visible evidence, and MET / ON_TRACK / NOT_MET / UNCERTAIN. ON_TRACK distinguishes
+normal unfinished progress from a visible failure. A NOT_MET report, two uncertain
+or missing reports, or a cheap repeat/still-screen signal can trigger repair.
+The first Opus repair call diagnoses the unverified signal and acts (or hands back).
+No paid Opus checkpoint checks or subsequent text-only advice. Maximum two bursts
+of three repair calls/actions, four-step cooldown after handback, common 60-step
+budget. A proposed Holo action intercepted before repair is explicitly recorded
+as NOT EXECUTED in its tool history, never as a successful action. The Opus action
+then joins the same trajectory and the next screenshot verifies its effects.
+Repair prompts explicitly identify normalized 0..1000 coordinates.
+
+Run: `holo-checkpoint-v1`, six t3.medium worker slots, existing t3.medium controller,
+one L40S (max one container). API stop threshold $1.25 physical calls, independent
+35-minute cleanup deadline and worker TTL, controller shutdown at 50 minutes.
+Thresholds can overshoot by in-flight calls; the total-spend estimate retains margin.
+Same early-stop watcher for two invalid repairs or two agent/evaluator errors.
+Cost accounting must include the GPU, not just the reduction in Opus calls.
