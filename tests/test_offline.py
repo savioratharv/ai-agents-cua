@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -149,10 +151,11 @@ def test_holo_coordinate_pair_in_x():
 # -- G4 router ---------------------------------------------------------------------------------
 class FakeAdvisor:
     def __init__(self, replies):
-        self.replies, self.asked = list(replies), []
+        self.replies, self.asked, self.systems = list(replies), [], []
 
     def ask(self, system, text, png_bytes):
         self.asked.append((system[:200], text))
+        self.systems.append(system)
         return self.replies.pop(0), 0.01
 
 
@@ -415,3 +418,180 @@ def test_runner_fake_env_gate_takeover(tmp_path, monkeypatch):
     row = json.loads((tmp_path / "g" / "summary.jsonl").read_text())
     assert row["status"] == "done" and row["end"] == "DONE" and row["steps"] == 3 and row["score"] == 1.0
     assert row["router"]["takeover_end"] == "DONE" and row["router"]["takeover_steps"] == 3
+
+
+# -- every claim to Opus (arm plan_stall_check) ----------------------------------------------------
+class FakeOpusReport(FakeOpus):
+    """FakeOpus whose finishing step carries a report text."""
+
+    def __init__(self, script, report="Checked.\nRESULT: FIXED"):
+        super().__init__(script)
+        self.report = report
+
+    def predict(self, text, obs):
+        resp, actions = super().predict(text, obs)
+        if actions[-1] == "DONE":
+            resp = json.dumps({"stop": "end_turn", "text": self.report, "calls": []})
+        return resp, actions
+
+
+def _check_router(holo_responses, opus_script, max_steps=30, report="Checked.\nRESULT: FIXED"):
+    from harness.router import Router
+    holo = HoloAgent(FakeClient(holo_responses), CallLog())
+    adv = FakeAdvisor(["1. plan"] + [f"advice {i}" for i in range(20)])
+    made = []
+
+    def make_opus(n):
+        made.append((n, FakeOpusReport(opus_script, report)))
+        return made[-1][1]
+    return Router(holo, adv, "plan_stall_check", max_steps=max_steps, make_opus=make_opus), holo, made
+
+
+def test_check_arm_sends_every_claim_to_opus_with_a_neutral_prompt():
+    r, holo, made = _check_router([_resp(tool_calls=[_call(1, "answer", content="ok")])], ["WAIT", "DONE"])
+    assert r.predict("Do T", {"screenshot": png("a")})[1] == ["WAIT"]  # no gate: Opus acts at once
+    assert r.predict("Do T", {"screenshot": png("b")})[1] == ["DONE"]
+    text = made[0][1].texts[0]
+    assert "Before the task is accepted" in text and "doubts" not in text and "RESULT: FIXED" in text
+    assert r.stats["takeover_verdict"] == "FIXED" and r.stats["takeover_end"] == "DONE"
+    assert "gate_p" not in r.stats and r.extra_steps == 0 and made[0][0] == 10
+
+
+def test_check_arm_reserves_steps_for_a_late_claim():
+    from harness import router as R
+    n = 59
+    responses = [_resp(tool_calls=[_call(i, "wait")]) for i in range(n - 1)] + [_resp(tool_calls=[_call(n, "answer", content="x")])]
+    r, _, made = _check_router(responses, ["WAIT"] * 20, max_steps=60, report="")
+    for i in range(n):
+        r.predict("T", {"screenshot": png(str(i))})
+    assert made[0][0] == R.TAKEOVER_MIN == 5 and r.extra_steps == 3 and r.stats["takeover_extra"] == 3
+    assert r.stats["takeover_verdict"] is None  # no RESULT line yet
+
+
+def test_runner_runs_a_late_takeover_past_the_cap(tmp_path, monkeypatch):
+    from harness.runner import Runner, build_parser
+    args = build_parser().parse_args([
+        "--agent", "router", "--arms", "plan_stall_check", "--run", "c", "--out", str(tmp_path), "--task-limit", "1",
+        "--env", "fake", "--pause", "0", "--wait-after-reset", "0", "--settle", "0", "--stagger", "0", "--max-steps", "3"])
+    monkeypatch.setattr("harness.runner.wait_for_model", lambda *a, **k: None)
+    monkeypatch.setenv("VLLM_BASE_URL", "http://unused")
+    monkeypatch.setenv("VLLM_API_KEY", "unused")
+    holo = [_resp(tool_calls=[_call(1, "wait")]), _resp(tool_calls=[_call(2, "wait")]),
+            _resp(tool_calls=[_call(3, "answer", content="x")])]
+    monkeypatch.setattr(Runner, "make_agent", lambda self, calls, seed, arm: _check_router(
+        holo, ["WAIT"] * 4 + ["DONE"], max_steps=3, report="All good.\nRESULT: ALREADY_COMPLETE")[0])
+    Runner(args).run()
+    row = json.loads((tmp_path / "c" / "summary.jsonl").read_text())
+    # claim at step 3 of 3: Opus still gets 5 steps (3..7), ending with its DONE
+    assert row["steps"] == 7 and row["end"] == "DONE" and row["router"]["takeover_extra"] == 4
+    assert row["router"]["takeover_steps"] == 5 and row["router"]["takeover_verdict"] == "ALREADY_COMPLETE"
+
+
+def test_takeover_arms_keep_plan_and_stall_advice():
+    """Both takeover arms are plan_stall underneath: a plan at step 0 and stall advice, before any claim."""
+    for arm in ("plan_stall_gate", "plan_stall_check"):
+        n = 12
+        responses = [_resp(tool_calls=[_call(i, "click", element="b", x=10, y=10)]) for i in range(n)]
+        if arm == "plan_stall_gate":
+            r, holo, _, _ = _gate_router(responses, [], [])
+        else:
+            r, holo, _ = _check_router(responses, [])
+        for _ in range(n):
+            r.predict("Do T", {"screenshot": png("same")})
+        assert r.stats["plan"] == 1 and r.stats["advice"] >= 1, arm
+        assert holo.client.requests[0]["messages"][1]["content"].endswith("1. plan"), arm
+
+
+# -- step-2 options: --modifiers, --plan-style short, --check-style reopen (all off by default) --------------
+def test_holo_modifiers_off_by_default():
+    from harness.holo_agent import TOOLS
+    agent = HoloAgent(FakeClient([_resp(tool_calls=[_call(1, "click", element="a", x=500, y=500, hold=["ctrl"])])]),
+                      CallLog())
+    _, acts = agent.predict("T", {"screenshot": png("a")})
+    # the earlier runs' tools, unchanged; a stray `hold` is ignored as before
+    assert agent.client.requests[0]["tools"] is TOOLS and acts == ["import pyautogui; pyautogui.click(960, 540)"]
+    assert all("hold" not in t["function"]["parameters"]["properties"] for t in TOOLS)
+
+
+def test_holo_modifiers_hold_keys_on_click_and_drag():
+    from harness.holo_agent import TOOLS, TOOLS_MODIFIERS
+    agent = HoloAgent(FakeClient([_resp(tool_calls=[_call(1, "click", element="file 2", x=500, y=500, hold=["ctrl"])])]),
+                      CallLog(), modifiers=True)
+    _, acts = agent.predict("T", {"screenshot": png("a")})
+    assert agent.client.requests[0]["tools"] is TOOLS_MODIFIERS
+    assert acts == ["import pyautogui; pyautogui.keyDown('ctrl'); pyautogui.click(960, 540); pyautogui.keyUp('ctrl')"]
+    with_hold = {t["function"]["name"] for t in TOOLS_MODIFIERS if "hold" in t["function"]["parameters"]["properties"]}
+    assert with_hold == {"click", "drag"} and len(TOOLS_MODIFIERS) == len(TOOLS)
+    assert agent.to_action("click", {"element": "e", "x": 0, "y": 0, "hold": "Control+Shift"}) == (
+        "import pyautogui; pyautogui.keyDown('ctrl'); pyautogui.keyDown('shift'); pyautogui.click(0, 0); "
+        "pyautogui.keyUp('shift'); pyautogui.keyUp('ctrl')")
+    assert agent.to_action("drag", {"element": "e", "x": 0, "y": 0, "to_x": 1000, "to_y": 1000, "hold": ["shift"]}) == (
+        "import pyautogui; pyautogui.keyDown('shift'); pyautogui.moveTo(0, 0); "
+        "pyautogui.dragTo(1919, 1079, duration=0.5, button='left'); pyautogui.keyUp('shift')")
+    assert agent.to_action("click", {"element": "e", "x": 0, "y": 0, "hold": []}) == "import pyautogui; pyautogui.click(0, 0)"
+    with pytest.raises(ValueError, match="hold accepts only"):
+        agent.to_action("click", {"element": "e", "x": 0, "y": 0, "hold": ["win"]})
+
+
+def test_router_default_prompts_unchanged_and_options_change_them():
+    from harness import router as R
+    # default: the plan system prompt is exactly the one every earlier run used
+    r, _, adv = _router("plan", [_resp(tool_calls=[_call(1, "wait")])], ["1. plan"])
+    r.predict("T", {"screenshot": png("a")})
+    assert adv.systems[0] == R.PLAN_PROMPT.format(max_steps=30)
+    # short plans, and the modifier note right after CONTEXT when Holo has the modifier tools
+    holo = HoloAgent(FakeClient([_resp(tool_calls=[_call(1, "wait")])]), CallLog(), modifiers=True)
+    adv = FakeAdvisor(["1. plan"])
+    R.Router(holo, adv, "plan", plan_style="short").predict("T", {"screenshot": png("a")})
+    head = R.CONTEXT.format(max_steps=30)
+    assert adv.systems[0] == head + R.MODIFIER_NOTE + R.PLAN_PROMPT_SHORT.format(max_steps=30)[len(head):]
+    assert "fewest actions" in adv.systems[0]
+    with pytest.raises(AssertionError):
+        R.Router(holo, adv, "plan", plan_style="long")
+
+
+def test_check_arm_reopen_style():
+    from harness.router import Router
+    holo = HoloAgent(FakeClient([_resp(tool_calls=[_call(1, "answer", content="ok")])]), CallLog())
+    made = []
+
+    def make_opus(n):
+        made.append(FakeOpusReport(["DONE"], "Reopened it.\nRESULT: ALREADY_COMPLETE"))
+        return made[-1]
+    r = Router(holo, FakeAdvisor(["1. plan"]), "plan_stall_check", make_opus=make_opus, check_style="reopen")
+    assert r.predict("Do T", {"screenshot": png("a")})[1] == ["DONE"]
+    text = made[0].texts[0]
+    assert text.startswith("Do T") and "inspect the saved file" in text and "appearance alone" in text
+    assert r.stats["takeover_verdict"] == "ALREADY_COMPLETE"
+
+
+def test_runner_flags_reach_the_agents(monkeypatch):
+    from harness.runner import Runner, build_parser
+    monkeypatch.setenv("VLLM_BASE_URL", "http://unused")
+    monkeypatch.setenv("VLLM_API_KEY", "unused")
+    monkeypatch.setenv("CMU_API_KEY", "unused")
+    base = ["--agent", "router", "--run", "x", "--env", "fake"]
+    defaults = build_parser().parse_args(base)
+    assert (defaults.modifiers, defaults.plan_style, defaults.check_style) == (False, "default", "default")
+    args = build_parser().parse_args(base + ["--modifiers", "--plan-style", "short", "--check-style", "reopen"])
+    runner = Runner.__new__(Runner)
+    runner.args = args
+    router = runner.make_agent(CallLog(), 0, "plan_stall_check")
+    from harness import router as R
+    assert router.holo.modifiers and router.plan_prompt is R.PLAN_PROMPT_SHORT
+    assert router.check_task is R.CHECK_TASK_REOPEN
+
+
+def test_gate_report_keeps_arms_of_one_run_apart(tmp_path):
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import gate_report
+    rows = [{"task": "t", "repeat": 1, "arm": a, "status": "done", "score": sc} for a, sc in (("plan_stall", 0.0),
+                                                                                            ("plan_stall_check", 1.0))]
+    (tmp_path / "results" / "r").mkdir(parents=True)
+    (tmp_path / "results" / "r" / "summary.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    assert gate_report.load("r:plan_stall", tmp_path)[("t", 1)]["score"] == 0.0
+    assert gate_report.load("r:plan_stall_check", tmp_path)[("t", 1)]["score"] == 1.0
+    with pytest.raises(SystemExit):
+        gate_report.load("r", tmp_path)  # two arms, none named: refuse rather than merge
+    with pytest.raises(SystemExit):
+        gate_report.load("r:verify", tmp_path)

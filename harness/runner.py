@@ -151,18 +151,21 @@ class Runner:
             from harness.holo_agent import HoloAgent
             from harness.opus_agent import make_client as make_opus_client
             from harness.router import Advisor, Router
-            holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
+            holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo",
+                             modifiers=self.args.modifiers)
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
             gate = make_opus = None
-            if arm == "plan_stall_gate":
-                from harness.decider import DoneGate, api_key
+            if arm in ("plan_stall_gate", "plan_stall_check"):
                 from harness.opus_agent import OpusAgent
-                gate = DoneGate(api_key())
                 # The takeover is the Opus-alone agent (G3's settings: model-default effort).
                 make_opus = lambda n: OpusAgent(make_opus_client(), calls, effort=self.args.effort, max_steps=n)  # noqa: E731
+            if arm == "plan_stall_gate":
+                from harness.decider import DoneGate, api_key
+                gate = DoneGate(api_key())
             return Router(holo, advisor, arm, seed=seed, p_random=self.args.p_random,
-                          max_steps=self.args.max_steps, gate=gate, make_opus=make_opus)
+                          max_steps=self.args.max_steps, gate=gate, make_opus=make_opus,
+                          plan_style=self.args.plan_style, check_style=self.args.check_style)
         if kind == "stub":
             from harness.offline import StubAgent
             return StubAgent()
@@ -170,7 +173,7 @@ class Runner:
             client = make_client(self.args.base_url)
         if kind == "holo":
             from harness.holo_agent import HoloAgent
-            agent = HoloAgent(client, calls, model=self.args.model or "holo")
+            agent = HoloAgent(client, calls, model=self.args.model or "holo", modifiers=self.args.modifiers)
             agent.seed = seed
             return agent
         if kind == "opus":
@@ -206,7 +209,8 @@ class Runner:
             raise StageError("env", error) from error
         (d / "step_0.png").write_bytes(obs["screenshot"])
         steps, done, last = 0, False, None
-        while not done and steps < self.args.max_steps and not self.stop.is_set():
+        # A router takeover may run a few steps past the cap (agent.extra_steps, 0 otherwise).
+        while not done and steps < self.args.max_steps + getattr(agent, "extra_steps", 0) and not self.stop.is_set():
             ts = time.time()
             try:
                 response, actions = agent.predict(config["instruction"], obs)
@@ -422,6 +426,12 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--arms", nargs="*", help="router: arms to interleave in one queue (harness.router.ARMS)")
     ap.add_argument("--p-random", type=float, default=0.0, help="router arm 'random': advice probability per step")
     ap.add_argument("--seed-key", help="seed Holo by this key instead of the run name (pairs arms across runs)")
+    ap.add_argument("--modifiers", action="store_true",
+                    help="holo/router: Holo's click and drag can hold Ctrl/Shift/Alt (`hold`); off by default, as in every run through g4-dev60")
+    ap.add_argument("--plan-style", choices=["default", "short"], default="default",
+                    help="router: Opus plan prompt; 'short' asks for the route with the fewest actions")
+    ap.add_argument("--check-style", choices=["default", "reopen"], default="default",
+                    help="router plan_stall_check: 'reopen' makes Opus inspect the saved result before ALREADY_COMPLETE")
     ap.add_argument("--effort", choices=["low", "medium", "high"], help="opus: output_config.effort (default: model default)")
     ap.add_argument("--budget-usd", type=float, default=100.0, help="opus: stop the run once spend passes this")
     ap.add_argument("--run", required=True, help="run name; also tags the run's VMs")

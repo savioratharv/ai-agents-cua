@@ -17,6 +17,11 @@ Arms (`ARMS`):
             TAKEOVER_STEPS steps within the attempt's budget, and the attempt ends with Opus's finish or at that
             cap. Holo never gets control back: in G4, rejections sent back to Holo as text rarely recovered.
             `infeasible` claims are not gated (the offline pilot only scored done claims).
+  plan_stall_check - plan_stall, plus every done claim goes to the Opus takeover, with no gate (the
+            screenshot gate missed most false claims live, g4-gate60). Opus is told only that another agent
+            says it has finished; it checks, finishes anything missing, and ends its report with
+            RESULT: ALREADY_COMPLETE or RESULT: FIXED. A claim near the cap still gets TAKEOVER_MIN Opus
+            steps, past max_steps if needed (the runner reads `extra_steps`).
   random  - verify, plus advice at random steps with probability `p_random` per step, same cooldown and cap:
             the control for `stall`. Set p_random from stall's measured rate.
 
@@ -42,14 +47,19 @@ from harness.decider import history_line, recent_text
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_gate")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_gate", "plan_stall_check")
+TAKEOVER_ARMS = ("plan_stall_gate", "plan_stall_check")
+PLAN_STALL_ARMS = ("plan_stall",) + TAKEOVER_ARMS  # plan + stall advice (the takeover arms build on plan_stall)
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 TAKEOVER_STEPS = 10
+TAKEOVER_MIN = 5  # plan_stall_check only; the gate arm keeps its recorded rule (at most the steps left)
 
 CONTEXT = ("A smaller model is operating an Ubuntu 22.04 desktop (GNOME) to complete a task. It sees screenshots and "
            "acts with clicks, typing, hotkeys and scrolling, with at most {max_steps} steps. You are its advisor: you only see "
            "what is shown here and you cannot act. The screenshot is the current screen, scaled to 1280x720.")
+# With the runner's --modifiers, Holo's click and drag can hold keys; the advisor is told so in every prompt.
+MODIFIER_NOTE = " Its clicks and drags can hold Ctrl, Shift or Alt (for multi-select or range select)."
 
 VERIFY_PROMPT = CONTEXT + """
 
@@ -70,6 +80,16 @@ PLAN_PROMPT = CONTEXT + """
 
 Before it starts, write a short plan for this task: at most 8 numbered steps, naming the apps, menus, dialogs and keyboard shortcuts to use. Describe UI elements in words, never coordinates. If the task looks impossible in this environment, say so and tell it to call `infeasible`."""
 
+# --plan-style short: same plan, but asks for the route with the fewest actions. In the G4 follow-ups, 14 of
+# the plan arm's failed attempts ran out of steps while on track, and Opus alone took shorter routes (whole
+# blocks of cells typed at once, one-line terminal commands) where Holo clicked through menus.
+PLAN_PROMPT_SHORT = CONTEXT + """
+
+Before it starts, write a short plan for this task: at most 8 numbered steps, naming the apps, menus, dialogs and keyboard shortcuts to use.
+Choose the route with the fewest actions: every action costs one of its steps, and clicks sometimes miss. Prefer keyboard shortcuts to menus, one `type` action that enters a whole block of text or cells (Tab moves to the next cell, a newline to the next row) to many separate ones, the Name Box to jump to or select a cell range, and a single terminal command (opened with Ctrl+Alt+T) when it does the job more simply than the app's menus. Use the app's own interface when the task depends on how the app saves or formats the result.
+Describe UI elements in words, never coordinates. If the task looks impossible in this environment, say so and tell it to call `infeasible`."""
+PLAN_STYLES = {"default": PLAN_PROMPT, "short": PLAN_PROMPT_SHORT}
+
 
 TAKEOVER_TASK = """{instruction}
 
@@ -77,6 +97,27 @@ Note: another agent has been working on this task on this computer and says it h
 {recent}
 
 Start from the current screen. Check whether the task is really complete, and if anything is missing or wrong, finish it. If the task is already complete, reply right away with a short report and no tool call."""
+
+CHECK_TASK = """{instruction}
+
+Note: another agent has been working on this task on this computer and says it has finished. Its last actions were:
+{recent}
+
+Before the task is accepted, check that it is really complete, starting from the current screen. Check the result itself, not just what is on screen: if the task creates or edits a file, make sure the saved file has the required content and format. If anything is missing or wrong, finish it. If the task turns out to be impossible here, call `infeasible`. If it is already complete, reply right away with a short report and no tool call.
+
+End your final report with one line: "RESULT: ALREADY_COMPLETE" if you changed nothing, or "RESULT: FIXED" if you changed anything."""
+
+# --check-style reopen: in g4-check60, 6 of 22 ALREADY_COMPLETE verdicts were wrong, mostly checks Opus did not
+# carry out ("I didn't reopen the file to confirm"). This version requires the check before that verdict.
+CHECK_TASK_REOPEN = """{instruction}
+
+Note: another agent has been working on this task on this computer and says it has finished. Its last actions were:
+{recent}
+
+Before the task is accepted, check that it is really complete, starting from the current screen. Check the result itself, not how it looks on screen: if the task creates or edits a file, inspect the saved file (reopen it, or read it from a terminal) and confirm every required value, format and property; for a setting or preference, confirm where it is stored or reopen the place it is set. Do not accept the result on appearance alone. If anything is missing or wrong, finish it. If the task turns out to be impossible here, call `infeasible`.
+
+End your final report with one line: "RESULT: ALREADY_COMPLETE" if you changed nothing, or "RESULT: FIXED" if you changed anything."""
+CHECK_STYLES = {"default": CHECK_TASK, "reopen": CHECK_TASK_REOPEN}
 
 
 def _png_block(png: bytes) -> dict:
@@ -141,12 +182,20 @@ def parse_verdict(text: str) -> tuple[bool, str]:
 
 class Router:
     def __init__(self, holo, advisor: Advisor | None, arm: str, seed: int = 0, p_random: float = 0.0,
-                 max_steps: int = 30, gate=None, make_opus=None):
-        """gate: harness.decider.DoneGate (or a stand-in); make_opus(max_steps) -> a fresh OpusAgent."""
+                 max_steps: int = 30, gate=None, make_opus=None, plan_style: str = "default",
+                 check_style: str = "default"):
+        """gate: harness.decider.DoneGate (or a stand-in); make_opus(max_steps) -> a fresh OpusAgent.
+        plan_style / check_style pick PLAN_STYLES / CHECK_STYLES ("default" = the prompts every earlier run used)."""
         assert arm in ARMS, arm
-        assert (arm == "plan_stall_gate") == (gate is not None and make_opus is not None), "gate arm needs gate + make_opus"
+        assert plan_style in PLAN_STYLES and check_style in CHECK_STYLES, (plan_style, check_style)
+        assert (arm == "plan_stall_gate") == (gate is not None), "only the gate arm has a gate"
+        assert (arm in TAKEOVER_ARMS) == (make_opus is not None), "takeover arms need make_opus"
         self.holo, self.advisor, self.arm, self.p_random = holo, advisor, arm, p_random
         self.gate, self.make_opus = gate, make_opus
+        self.takeover_min = TAKEOVER_MIN if arm == "plan_stall_check" else 0
+        self.plan_prompt, self.check_task = PLAN_STYLES[plan_style], CHECK_STYLES[check_style]
+        # Every advisor prompt starts with CONTEXT; with Holo's modifier tools it also says what they allow.
+        self.context_note = MODIFIER_NOTE if getattr(holo, "modifiers", False) else ""
         self.rng = random.Random(seed)
         self.max_steps = max_steps
         self.max_advice = MAX_ADVICE * max(1, max_steps // 30)
@@ -171,15 +220,28 @@ class Router:
         self.gate_history: list[str] = []  # Holo's calls in the format the gate was calibrated on
         self.takeover = None
         self.takeover_left = 0
+        self.extra_steps = 0  # model calls past max_steps the runner allows (a late claim's takeover)
         self.stats = {"opus_calls": 0, "opus_usd": 0.0, "screens_sent": 0, "advice": 0, "verifies": 0,
                       "rejections": 0, "plan": 0, "triggers": []}
         if self.gate is not None:
             self.stats.update({"gate_p": None, "gate_thr": self.gate.threshold, "gate_usd": 0.0, "gate_error": None,
-                               "gate_screens": 0, "takeover_step": None, "takeover_steps": 0, "takeover_usd": 0.0,
-                               "takeover_end": None})
+                               "gate_screens": 0})
+        if self.make_opus is not None:
+            self.stats.update({"takeover_step": None, "takeover_steps": 0, "takeover_usd": 0.0, "takeover_end": None})
+        if self.arm == "plan_stall_check":
+            self.stats.update({"takeover_verdict": None, "takeover_extra": 0})
 
     def _recent(self, n: int = 8) -> str:
         return "\n".join(self.history[-n:]) or "(no actions yet)"
+
+    def _system(self, prompt: str, **kw) -> str:
+        """An advisor system prompt, formatted; with the modifier note after CONTEXT when Holo has those tools."""
+        system = prompt.format(max_steps=self.max_steps, **kw)
+        if self.context_note:
+            head = CONTEXT.format(max_steps=self.max_steps)
+            assert system.startswith(head)
+            system = head + self.context_note + system[len(head):]
+        return system
 
     def _opus(self, kind: str, system: str, text: str, png: bytes) -> str:
         reply, cost = self.advisor.ask(system, text, png)
@@ -210,7 +272,8 @@ class Router:
             return {"takeover": "cap"}, ["DONE"]
         text = instruction
         if not self.takeover.messages:
-            text = TAKEOVER_TASK.format(instruction=instruction, recent=self._recent())
+            text = (TAKEOVER_TASK if self.gate is not None else self.check_task).format(
+                instruction=instruction, recent=self._recent())
         before = self.takeover.usd
         response, actions = self.takeover.predict(text, obs)
         cost = self.takeover.usd - before
@@ -225,6 +288,10 @@ class Router:
         elif self.takeover_left <= 0:
             self.stats["takeover_end"] = "cap"
         out = json.loads(response) if response.startswith("{") else {"raw": response}
+        if "takeover_verdict" in self.stats:
+            m = re.findall(r"RESULT:\s*(ALREADY_COMPLETE|FIXED)", str(out.get("text") or ""), re.I)
+            if m:
+                self.stats["takeover_verdict"] = m[-1].upper()
         return out, actions
 
     def _gate(self, instruction: str, png: bytes, n_before: int) -> bool:
@@ -248,16 +315,16 @@ class Router:
             out, actions = self._takeover_step(instruction, obs)
             return json.dumps({"takeover": out, "router": self.events}, ensure_ascii=False, default=str), actions
 
-        if self.arm in ("plan", "plan_stall", "plan_stall_gate") and self.step == 0:
-            self.plan = self._opus("plan", PLAN_PROMPT.format(max_steps=self.max_steps), task_text, png)
+        if self.arm in ("plan",) + PLAN_STALL_ARMS and self.step == 0:
+            self.plan = self._opus("plan", self._system(self.plan_prompt), task_text, png)
             self.stats["plan"] += 1
             self.holo.task_suffix = f"\n\nA more capable assistant suggests this plan:\n{self.plan}"
 
-        if self.arm in ("stall", "random", "plan_stall", "plan_stall_gate") and self.step > 0:
+        if self.arm in ("stall", "random") + PLAN_STALL_ARMS and self.step > 0:
             why = self._stall_signal(png) if self.arm != "random" else (
                 "a scheduled check-in" if self.rng.random() < self.p_random else None)
             if (why and self.stats["advice"] < self.max_advice and self.step - self.last_advice_step >= COOLDOWN):
-                advice = self._opus("advice", ADVICE_PROMPT.format(why=why, max_steps=self.max_steps),
+                advice = self._opus("advice", self._system(ADVICE_PROMPT, why=why),
                                     f"{task_text}\n\n" + (f"The plan it was given:\n{self.plan}\n\n" if self.plan else "")
                                     + f"Its recent actions:\n{self._recent()}", png)
                 self.stats["advice"] += 1
@@ -277,13 +344,18 @@ class Router:
             self.gate_history.append(history_line(self.step, c))
 
         takeover = None
-        if self.gate is not None and actions and actions[-1] == "DONE" and self.holo.finish_call:
-            # Same input as the offline pilot: the screen Holo judged from and its actions before this turn.
+        if self.make_opus is not None and actions and actions[-1] == "DONE" and self.holo.finish_call:
+            # Gate arm: same input as the offline pilot (the screen Holo judged from, its actions before this turn).
             if len(actions) > 1:
                 self.stats["unverified_claims"] = self.stats.get("unverified_claims", 0) + 1
-            elif self._gate(instruction, png, n_gate):
-                self.takeover = self.make_opus(min(TAKEOVER_STEPS, self.max_steps - self.step + 1))
-                self.takeover_left = min(TAKEOVER_STEPS, self.max_steps - self.step + 1)
+            elif self.gate is None or self._gate(instruction, png, n_gate):
+                left = self.max_steps - self.step + 1  # this step plus the ones the runner has left
+                n = min(TAKEOVER_STEPS, max(left, self.takeover_min))
+                self.extra_steps = max(0, n - left)
+                if "takeover_extra" in self.stats:
+                    self.stats["takeover_extra"] = self.extra_steps
+                self.takeover = self.make_opus(n)
+                self.takeover_left = n
                 self.stats["takeover_step"] = self.step
                 takeover, actions = self._takeover_step(instruction, obs)
 
@@ -297,7 +369,7 @@ class Router:
             if len(actions) > 1:
                 self.stats["unverified_claims"] = self.stats.get("unverified_claims", 0) + 1
             else:
-                reply = self._opus("verify", VERIFY_PROMPT.format(claim=claim, max_steps=self.max_steps),
+                reply = self._opus("verify", self._system(VERIFY_PROMPT, claim=claim),
                                    f"{task_text}\n\nIts recent actions:\n{self._recent()}", png)
                 self.stats["verifies"] += 1
                 accept, reason = parse_verdict(reply)

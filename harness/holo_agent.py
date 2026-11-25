@@ -68,6 +68,19 @@ TOOLS = [
           {"reason": {"type": "string", "description": "Why the task cannot be done"}}, ["reason"]),
 ]
 
+# Opt-in (runner --modifiers): `hold` on click and drag, for Ctrl/Shift multi-select. G4 follow-ups found 5
+# failed plan attempts that needed one; the default tools above stay as every earlier run used them.
+MODIFIERS = ("ctrl", "shift", "alt")
+HOLD_PROP = {"hold": {"type": "array", "items": {"type": "string", "enum": list(MODIFIERS)},
+                      "description": 'Keys held down during the action, e.g. ["ctrl"] to add an item to a selection '
+                                     'or ["shift"] to select a range'}}
+TOOLS_MODIFIERS = [
+    _tool(t["function"]["name"], t["function"]["description"] + ", optionally holding modifier keys",
+          {**t["function"]["parameters"]["properties"], **HOLD_PROP}, t["function"]["parameters"]["required"])
+    if t["function"]["name"] in ("click", "drag") else t
+    for t in TOOLS
+]
+
 KEY_ALIASES = {"control": "ctrl", "cmd": "ctrl", "command": "ctrl", "return": "enter", "escape": "esc",
                "super": "win", "meta": "win", "windows": "win", "option": "alt", "del": "delete",
                "pageup": "pgup", "pagedown": "pgdn", "arrowup": "up", "arrowdown": "down",
@@ -79,14 +92,36 @@ def _key(k: str) -> str:
     return KEY_ALIASES.get(k, k)
 
 
+def _hold_keys(hold: Any) -> list[str]:
+    """`hold` as Holo writes it (["ctrl"], "ctrl", "ctrl+shift") -> modifier keys; anything else is an error."""
+    if isinstance(hold, str):
+        hold = hold.replace("+", " ").replace(",", " ").split()
+    keys = [_key(k) for k in (hold or []) if str(k).strip()]
+    bad = [k for k in keys if k not in MODIFIERS]
+    if bad:
+        raise ValueError(f"hold accepts only {', '.join(MODIFIERS)}, not {', '.join(bad)}")
+    return list(dict.fromkeys(keys))
+
+
+def _held(keys: list[str], code: str) -> str:
+    """Wrap one pyautogui action in keyDown/keyUp for each held key (released in reverse order)."""
+    if not keys:
+        return code
+    down = "; ".join(f"pyautogui.keyDown({k!r})" for k in keys)
+    up = "; ".join(f"pyautogui.keyUp({k!r})" for k in reversed(keys))
+    return code.replace("import pyautogui; ", f"import pyautogui; {down}; ", 1) + f"; {up}"
+
+
 class HoloAgent:
     def __init__(self, client, log: CallLog, model: str = "holo", screen_size=(1920, 1080),
                  temperature: float = 0.8, images_to_keep: int = 5, keep_first_image: bool = True,
-                 tool_choice: str = "required"):
+                 tool_choice: str = "required", modifiers: bool = False):
         # H's documented setting. With "auto", G1 run 1 showed Holo often ending with a plain-text report
         # instead of calling `answer` (193 of 584 steps), looping until the step cap. A probe on saved
         # screenshots showed "required" leaves its reasoning and tool calls unchanged.
         self.client, self.log, self.model, self.tool_choice = client, log, model, tool_choice
+        self.modifiers = modifiers
+        self.tools = TOOLS_MODIFIERS if modifiers else TOOLS
         self.width, self.height = screen_size
         # Screenshot window matches UI-Mate's for parity: step-0 screenshot plus the latest five (6 in all).
         # H recommends at most the last 3; G1 uses the same window for both models instead.
@@ -154,7 +189,8 @@ class HoloAgent:
         if name in ("click", "double_click", "right_click"):
             x, y = self._px(args["x"], args["y"])
             fn = {"click": "click", "double_click": "doubleClick", "right_click": "rightClick"}[name]
-            return f"import pyautogui; pyautogui.{fn}({x}, {y})"
+            code = f"import pyautogui; pyautogui.{fn}({x}, {y})"
+            return _held(_hold_keys(args.get("hold")), code) if self.modifiers and name == "click" else code
         if name == "type":
             code = f"import pyautogui; pyautogui.write({str(args.get('text', ''))!r}, interval=0.02)"
             return code + ("; pyautogui.press('enter')" if args.get("press_enter") else "")
@@ -176,8 +212,9 @@ class HoloAgent:
         if name == "drag":
             x, y = self._px(args["x"], args["y"])
             tx, ty = self._px(args["to_x"], args["to_y"])
-            return (f"import pyautogui; pyautogui.moveTo({x}, {y}); "
+            code = (f"import pyautogui; pyautogui.moveTo({x}, {y}); "
                     f"pyautogui.dragTo({tx}, {ty}, duration=0.5, button='left')")
+            return _held(_hold_keys(args.get("hold")), code) if self.modifiers else code
         if name == "wait":
             return "WAIT"
         if name == "answer":
@@ -210,7 +247,7 @@ class HoloAgent:
         self._trim_images()
         self.turn += 1
         self.finish_call = None
-        resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=TOOLS,
+        resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=self.tools,
                     tool_choice=self.tool_choice, temperature=self.temperature, seed=self.seed * 1000 + self.turn)
         msg = resp.choices[0].message
         calls = list(msg.tool_calls or [])

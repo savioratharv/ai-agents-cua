@@ -1,10 +1,15 @@
-"""Done gate + Opus takeover (arm plan_stall_gate) vs the same tasks without the gate (plan_stall).
+"""Opus takeover arms (plan_stall_gate, plan_stall_check) vs the same tasks without them (plan_stall).
 
-    .venv/bin/python scripts/gate_report.py [gate_run] [control_run]     # defaults: g4-gate60 g4-gap60
+    .venv/bin/python scripts/gate_report.py [run] [control_run]     # defaults: g4-gate60 g4-gap60
+    .venv/bin/python scripts/gate_report.py g4-check60 g4-gap60
+    .venv/bin/python scripts/gate_report.py g4-dev60:plan_stall_check g4-dev60:plan_stall   # two arms of one run
+
+A run with more than one arm must be named as run:arm, so two arms are never merged into one row per attempt.
 
 Pairs attempts by (task, repeat) across the two runs: success with an exact McNemar p and a task-level
-bootstrap CI; what the gate did with each done claim (accepted / rejected -> takeover, and how those
-attempts scored); takeover steps and endings; Opus, gate and screenshot counts per attempt.
+bootstrap CI; Holo's done claims and how many still failed (the check arm's main metric); what happened
+to each claim (gate accepted / taken over by Opus, Opus's RESULT tag, score); takeover steps and endings;
+Opus, gate and screenshot counts per attempt.
 """
 import json
 import random
@@ -16,8 +21,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def load(run):
-    rows = [json.loads(line) for line in (ROOT / "results" / run / "summary.jsonl").read_text().splitlines()]
+def load(spec, root=ROOT):
+    """spec is a run name, or run:arm. Returns {(task, repeat): row} for scored attempts."""
+    run, _, arm = spec.partition(":")
+    rows = [json.loads(line) for line in (root / "results" / run / "summary.jsonl").read_text().splitlines()]
+    arms = sorted({r.get("arm") for r in rows})
+    if arm:
+        rows = [r for r in rows if r.get("arm") == arm]
+        if not rows:
+            raise SystemExit(f"{run} has no attempts in arm {arm!r} (arms: {arms})")
+    elif len(arms) > 1:
+        raise SystemExit(f"{run} has several arms {arms}: name one as {run}:<arm>")
     return {(r["task"], r["repeat"]): r for r in rows if r.get("status") == "done"}
 
 
@@ -55,10 +69,19 @@ def main():
     gated = [r for r in rows if r["router"].get("gate_p") is not None or r["router"].get("gate_error")]
     rejected = [r for r in rows if r["router"].get("takeover_step") is not None]
     accepted = [r for r in gated if r["router"].get("takeover_step") is None]
+    claims = [r for r in rows if r in gated or r in rejected]
+    ctrl_claims = [c[k] for k in keys if c[k]["end"] == "DONE"]
     print(f"\n  ends: {dict(Counter(r['end'] for r in rows))}")
-    print(f"  done claims gated: {len(gated)} (errors: {sum(bool(r['router'].get('gate_error')) for r in gated)})")
-    print(f"    accepted: {len(accepted)}, of which passed {sum(ok(r) for r in accepted)}")
-    print(f"    rejected -> Opus takeover: {len(rejected)}, of which passed {sum(ok(r) for r in rejected)}")
+    print(f"  Holo's done claims that still failed: {sum(not ok(r) for r in claims)}/{len(claims)} "
+          f"(control: {sum(not ok(r) for r in ctrl_claims)}/{len(ctrl_claims)} done-ended attempts failed)")
+    if gated:
+        print(f"  done claims gated: {len(gated)} (errors: {sum(bool(r['router'].get('gate_error')) for r in gated)})")
+        print(f"    accepted: {len(accepted)}, of which passed {sum(ok(r) for r in accepted)}")
+    print(f"    taken over by Opus: {len(rejected)}, of which passed {sum(ok(r) for r in rejected)}")
+    verdicts = Counter(r["router"].get("takeover_verdict") for r in rejected if "takeover_verdict" in r["router"])
+    for v in verdicts:
+        vs = [r for r in rejected if r["router"].get("takeover_verdict") == v]
+        print(f"      Opus RESULT {v}: {len(vs)}, of which passed {sum(ok(r) for r in vs)}")
     if rejected:
         ts = [r["router"]["takeover_steps"] for r in rejected]
         print(f"    takeover endings {dict(Counter(r['router']['takeover_end'] for r in rejected))}; "
@@ -66,8 +89,11 @@ def main():
               f"takeover $ {sum(r['router']['takeover_usd'] for r in rejected):.2f} total")
         for r in sorted(rejected, key=lambda r: (r["task"], r["repeat"])):
             cr = c.get((r["task"], r["repeat"]))
-            print(f"      {r['task'][:8]} r{r['repeat']} p={r['router']['gate_p']:.2f} at step {r['router']['takeover_step']}: "
-                  f"{r['router']['takeover_steps']} Opus steps, end {r['router']['takeover_end']}, score {r['score']:.0f}"
+            x = r["router"]
+            p = f"p={x['gate_p']:.2f} " if x.get("gate_p") is not None else ""
+            print(f"      {r['task'][:8]} r{r['repeat']} {p}at step {x['takeover_step']}: {x['takeover_steps']} Opus steps"
+                  f"{' (+' + str(x['takeover_extra']) + ' past cap)' if x.get('takeover_extra') else ''}, "
+                  f"end {x['takeover_end']}, {x.get('takeover_verdict') or ''} score {r['score']:.2f}"
                   f"  (control: {cr['end'] if cr else '-'}, score {cr['score'] if cr else '-'})")
     n = len(rows)
     opus = sum(r["router"]["opus_usd"] for r in rows)

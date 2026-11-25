@@ -1,6 +1,10 @@
 """G4 report: each router arm against the paired Holo-alone baseline on the same tasks.
 
     python scripts/g4_report.py g4 [g4-random ...]
+    python scripts/g4_report.py g4 g4-dev60
+
+Rows from all the runs given are merged by arm name, so never pass two runs that share an arm on the same tasks
+(e.g. g4-gap60 and g4-dev60 both have plan_stall): the later run's rows would silently replace the earlier's.
 
 Per arm: success rate (mean over repeats), paired difference vs `base` with a task-level bootstrap 95% CI,
 an exact McNemar test on (task, repeat) pairs (same Holo seed in both arms), gap closed
@@ -54,10 +58,10 @@ def mcnemar(b, c):
 base = by.get("base", {})
 opus_mean = sum(opus.get(t, 0) for t in tasks) / len(tasks)
 print(f"Opus alone (G3, one run): {opus_mean:.3f} over {len(tasks)} tasks")
-hdr = f"{'arm':8} {'n':>4} {'success':>8} {'vs base':>8} {'95% CI':>15} {'McNemar p':>10} {'gap closed':>10} " \
+hdr = f"{'arm':16} {'n':>4} {'success':>8} {'vs base':>8} {'95% CI':>15} {'McNemar p':>10} {'gap closed':>10} " \
       f"{'+/-':>7} {'calls/att':>9} {'%steps':>7} {'shots/att':>9} {'$/att':>7}"
 print(hdr)
-for arm in ["base", "verify", "plan", "stall", "random", "plan_stall"]:
+for arm in ["base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_check"]:
     if arm not in by:
         continue
     keys = set(by[arm]) & set(base)
@@ -77,7 +81,7 @@ for arm in ["base", "verify", "plan", "stall", "random", "plan_stall"]:
     st = [r.get("router") or {} for r in rs]
     steps = sum(r["steps"] for r in rs)
     adv = sum(s.get("advice", 0) for s in st)
-    print(f"{arm:8} {len(keys):>4} {sa:>8.3f} {sa - sb:>+8.3f} [{diffs[100]:+.3f},{diffs[3899]:+.3f}] {mcnemar(win, loss):>10.3f} "
+    print(f"{arm:16} {len(keys):>4} {sa:>8.3f} {sa - sb:>+8.3f} [{diffs[100]:+.3f},{diffs[3899]:+.3f}] {mcnemar(win, loss):>10.3f} "
           f"{(sa - sb) / (so - sb) if so > sb else float('nan'):>10.2f} {win:>3}/{loss:<3} "
           f"{sum(s.get('opus_calls', 0) for s in st) / len(rs):>9.2f} {100 * adv / max(steps, 1):>6.1f}% "
           f"{sum(s.get('screens_sent', 0) for s in st) / len(rs):>9.2f} {sum(s.get('opus_usd', 0) for s in st) / len(rs):>7.3f}")
@@ -86,7 +90,7 @@ print("\nBy group (success, mean over repeats):")
 for grp in ("headroom", "holo_once", "holo_always"):
     ts = [t for t in tasks if tasks[t]["group"] == grp]
     line = f"  {grp:12} ({len(ts)}) "
-    for arm in ["base", "verify", "plan", "stall", "random", "plan_stall"]:
+    for arm in ["base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_check"]:
         if arm in by:
             m = task_means(arm)
             vals = [m[t] for t in ts if t in m]

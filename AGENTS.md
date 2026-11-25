@@ -9,7 +9,7 @@ Instructions for coding agents (and people) working in this repo. Read [README.m
   - Claude Opus 5.5 helps occasionally as a text-only advisor.
 - **What's measured:** how much of the "9B alone" vs "Opus alone" gap that help closes, per dollar and per screenshot sent to the cloud.
 - **Gates:** the work moves through gates G0–G5 (README, "Gates"). G0–G4 are done. G5, the held-out confirmation, is not.
-- **Current best arm:** `plan_stall` at 60 steps.
+- **Current best arm:** `plan_stall` at 60 steps. On the full dev set (`g4-dev60`) it scores 77.5% at about 7¢ all-in per attempt, vs Opus alone at 96.2% and about 17¢. `plan_stall_check` scores 82.0%, but at 12¢ per attempt.
 - **Next steps:** README, "Next steps".
 
 ## Ground rules
@@ -18,7 +18,11 @@ These are not optional.
 
 1. **Spending needs a human's yes, with an estimate first.**
    - Anything that starts a VM, the GPU, or Opus calls costs money.
-   - State the expected cost: Holo attempts are about $0.12–0.20 each, Opus advice about 1–3¢ per call, Opus alone about 16¢ per attempt.
+   - State the expected cost:
+     - Holo attempts cost about 3.5¢ each in GPU and VMs on a full run (`g4-dev60`), and about 7¢ on small runs.
+     - Opus advice costs about 1–3¢ per call.
+     - Opus alone costs about 16¢ per attempt.
+     - A takeover check costs about 7¢ per claim.
    - Wait for approval. Approval for one run doesn't carry over to the next.
 2. **Every run gets a watcher that stops the GPU the moment it ends.** Start `scripts/watch_run.sh <run>` in the background right after launching. It ends only on the runner's `finished:` line or when its tmux session exits.
    - Don't treat a logged Traceback as the end of a run. OSWorld logs handled errors, such as a refused spot request, with full tracebacks. Stopping the GPU on one of those once killed a run mid-way.
@@ -44,8 +48,8 @@ These are not optional.
 
 | Path | What it is |
 |---|---|
-| `harness/holo_agent.py` | Holo agent: tool schema (0–1000 coords), prompt, screenshot window (first + latest 5), `_fix_coords` repair, router hooks (`task_suffix`, `note`, `reject_finish`). |
-| `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`; stall signals; Opus advisor calls; the Opus takeover after a rejected done claim; per-attempt Opus and gate stats. |
+| `harness/holo_agent.py` | Holo agent: tool schema (0–1000 coords), opt-in `hold` keys on click and drag (`--modifiers`), prompt, screenshot window (first + latest 5), `_fix_coords` repair, router hooks (`task_suffix`, `note`, `reject_finish`). |
+| `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`, `plan_stall_check`; stall signals; Opus advisor calls; the Opus takeover of a done claim (after a gate rejection, or always); prompt variants `PLAN_STYLES` and `CHECK_STYLES`; per-attempt Opus and gate stats. |
 | `harness/decider.py` | Done gate for `plan_stall_gate`: one Gemini Decision 1 call per done claim via OpenRouter, threshold 0.50 fit offline. Shares its request code with `scripts/decider_offline.py`. Fails open. Needs `OPEN_ROUTER_KEY`. |
 | `harness/opus_agent.py` | Opus-alone agent (computer-use tool; also the takeover agent), the shared Opus client, and run-wide Opus spend tracking. |
 | `harness/runner.py` | The runner. See `python -m harness.runner --help`. |
@@ -56,7 +60,7 @@ These are not optional.
 | `scripts/watch_run.sh`, `scripts/kill_all.py` | Run watcher (stops the GPU when a run ends), emergency stop. |
 | `scripts/g4_report.py`, `summarize.py`, `signals.py`, `gate_report.py` | Analysis: G4 arm table, G1 per-task table, G2 failure signals, done gate + takeover vs control (paired). |
 | `scripts/decider_offline.py` | Offline test of decision models (OpenRouter `/api/alpha/decisions`) on logged runs: `probe`, `done`, `steps`, `report`. Needs `OPEN_ROUTER_KEY`; has a `--max-usd` cap and caches answers in `results/decider/`. |
-| `scripts/load_test.py`, `probe.py` | vLLM load test, single-reply probe. |
+| `scripts/load_test.py`, `probe.py`, `probe_hold.py` | vLLM load test, single-reply probe, replay probe for the `hold` option. |
 | `scripts/sail_kvm_check.py`, `smoke_agent.py` | Historical. Sail KVM check (result: no KVM); OpenGCUA smoke test (needs an OpenGCUA checkout). |
 | `tasks/*.json`, `tasks/make_*.py` | Frozen task lists and the seeded scripts that built them. A task item may carry `"repeats": [..]` to run only those repeats. |
 | `results/<run>/summary.jsonl` | One line per attempt. Everything else under `results/` stays local: screenshots, trajectories, `run.json`. |
@@ -132,6 +136,8 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 | `g4-steps60` | `--agent router --run g4-steps60 --tasks /home/ubuntu/cua/tasks/g4_steps60.json --arms plan --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --stagger 3` |
 | `g4-gap60` | `--agent router --run g4-gap60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 15 --ondemand 14 --spot 20 --stagger 3` |
 | `g4-gate60` | `--agent router --run g4-gate60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_gate --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --spot 20 --stagger 3` (needs `OPEN_ROUTER_KEY`; the runner checks it before starting) |
+| `g4-check60` | `--agent router --run g4-check60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --spot 20 --stagger 3` |
+| `g4-dev60` | `--agent router --run g4-dev60 --tasks /home/ubuntu/cua/tasks/g4.json --arms plan_stall plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 22 --ondemand 14 --spot 20 --stagger 3` |
 
 `g1-holo` (superseded) used the same arguments as `g1-holo-v2`, with Holo's `tool_choice` set to `"auto"` in code.
 
@@ -141,9 +147,12 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 |---|---|
 | `--arms` | Interleaves router arms in one queue. |
 | `--seed-key` | Seeds Holo by (key, task, repeat), so different arms and different runs are paired. Reuse `g4` to compare with G4. |
-| `--max-steps` | Model calls per attempt. The Opus advisor prompts state the same number; the Opus-alone prompt still says 30, and the takeover prompt states its own cap. |
+| `--max-steps` | Model calls per attempt. The Opus advisor prompts state the same number; the Opus-alone prompt still says 30, and the takeover prompt states its own cap. `plan_stall_check` can run up to 4 Opus steps past it, so a claim at the cap still gets checked. |
 | `--budget-usd` | Stops the run once Opus spend passes it. |
 | `--only <task-id prefixes>` | Runs a subset of tasks. |
+| `--modifiers` | Holo's click and drag get a `hold` option (Ctrl/Shift/Alt), and the advisor prompts mention it. Off by default; every run through `g4-dev60` ran without it. |
+| `--plan-style short` | Opus's plan prompt asks for the route with the fewest actions (shortcuts, typing blocks of cells at once, the Name Box, one-line terminal commands). Default: the original prompt. |
+| `--check-style reopen` | `plan_stall_check`: Opus must inspect the saved result (reopen the file, or read it in a terminal) before answering `ALREADY_COMPLETE`. Default: the `g4-check60` prompt. |
 | `--ondemand` / `--spot` | VM slots of each kind. |
 
 **Resume and relaunch:**
@@ -188,7 +197,7 @@ When a run finishes:
 **Holo:**
 - **`tool_choice="required"`.** With `"auto"`, a third of its steps were plain text.
 - **Coordinates are integers in 0–1000.** It sometimes writes `x="85, 526"`, `y=[613]` or `"526>"`, which `_fix_coords` repairs. Unrepaired, the step becomes a no-op and Holo copies the bad form.
-- **There's no Ctrl/Shift-held click yet** (next steps).
+- **Ctrl/Shift-held clicks are opt-in** (`--modifiers`). Without them, Holo writes "I'll hold Ctrl" and then clicks plainly; a replay probe (`scripts/probe_hold.py`) on two logged multi-select steps had it use `hold` in 7 of 8 samples once the tool offered it, and 0 of 33 on ordinary click steps.
 - **It rarely calls `infeasible`.**
 
 **Opus 5.5:**
