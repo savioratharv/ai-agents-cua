@@ -1,0 +1,19 @@
+"""Controller-side deadline backstop: stop only this pilot's GPU and workers."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+os.chdir(ROOT)
+os.environ['MODAL_CONFIG_PATH']=str(ROOT/'aws'/'modal.toml')
+run=sys.argv[1]
+# Stop the run first so it cannot allocate another worker during cleanup.
+subprocess.run(['tmux','kill-session','-t',run],check=False)
+try:
+    subprocess.run([str(ROOT/'.venv/bin/modal'),'app','stop','-y','cua-vllm-holo'],check=False,timeout=90)
+finally:
+    from harness.aws_spot import terminate_run
+    cfg=json.loads((ROOT/'aws/config.json').read_text())
+    print('Stopped worker instances:',terminate_run(run,region=cfg['region']),flush=True)

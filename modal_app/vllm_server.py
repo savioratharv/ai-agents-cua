@@ -40,7 +40,7 @@ PORT = 8000
 image = (
     modal.Image.from_registry(f"vllm/vllm-openai:v{VLLM_VERSION}", add_python="3.12")
     .entrypoint([])
-    .env({"CUA_MODEL": MODEL, "HF_XET_HIGH_PERFORMANCE": "1", "VLLM_USAGE_STATS": "0"})
+    .env({"CUA_MAX_SEQS": os.environ.get("CUA_MAX_SEQS", "128"), "CUA_MODEL": MODEL, "HF_XET_HIGH_PERFORMANCE": "1", "VLLM_USAGE_STATS": "0"})
 )
 hf_cache = modal.Volume.from_name("cua-hf-cache", create_if_missing=True)
 vllm_cache = modal.Volume.from_name("cua-vllm-cache", create_if_missing=True)
@@ -49,7 +49,7 @@ app = modal.App(f"cua-vllm-{MODEL}")
 
 @app.function(
     image=image,
-    gpu="H100",
+    gpu=os.environ.get("CUA_GPU", "H100"),
     secrets=[modal.Secret.from_name("vllm-api-key")],
     volumes={"/root/.cache/huggingface": hf_cache, "/root/.cache/vllm": vllm_cache},
     min_containers=0,
@@ -68,7 +68,7 @@ def serve():
         "--dtype", "bfloat16",
         "--max-model-len", "65536",
         "--limit-mm-per-prompt", json.dumps({"image": CFG["images"], "video": 0}),
-        "--max-num-seqs", "128",
+        "--max-num-seqs", os.environ.get("CUA_MAX_SEQS", "128"),
         "--max-num-batched-tokens", "16384",
         "--gpu-memory-utilization", "0.92",
         "--enable-prefix-caching",

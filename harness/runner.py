@@ -155,7 +155,8 @@ class Runner:
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
             return Router(holo, advisor, arm, seed=seed, p_random=self.args.p_random,
-                          max_steps=self.args.max_steps)
+                          max_steps=self.args.max_steps,
+                          shared_plan_dir=str(self.out / "shared_plans") if self.args.shared_checkpoint_plan else None)
         if kind == "stub":
             from harness.offline import StubAgent
             return StubAgent()
@@ -410,6 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
     ap.add_argument("--agent", choices=["holo", "uimate", "opus", "router", "stub"], required=True)
     ap.add_argument("--arms", nargs="*", help="router: arms to interleave in one queue (harness.router.ARMS)")
+    ap.add_argument("--shared-checkpoint-plan", action="store_true", help="paired arms share one Opus plan with observable checkpoints")
     ap.add_argument("--p-random", type=float, default=0.0, help="router arm 'random': advice probability per step")
     ap.add_argument("--seed-key", help="seed Holo by this key instead of the run name (pairs arms across runs)")
     ap.add_argument("--effort", choices=["low", "medium", "high"], help="opus: output_config.effort (default: model default)")

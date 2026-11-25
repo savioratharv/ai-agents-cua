@@ -27,6 +27,8 @@ import json
 import random
 import re
 import time
+import threading
+from pathlib import Path
 
 import anthropic
 import numpy as np
@@ -35,7 +37,7 @@ from PIL import Image
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint")
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 
@@ -61,6 +63,31 @@ Reply with at most four short sentences of concrete instructions. Describe UI el
 PLAN_PROMPT = CONTEXT + """
 
 Before it starts, write a short plan for this task: at most 8 numbered steps, naming the apps, menus, dialogs and keyboard shortcuts to use. Describe UI elements in words, never coordinates. If the task looks impossible in this environment, say so and tell it to call `infeasible`."""
+
+
+CHECKPOINT_PLAN_PROMPT = PLAN_PROMPT + """
+For each numbered step include an observable checkpoint: what should visibly appear on screen after
+that step. Distinguish observations from assumptions. Do not assume that clicking or typing succeeded.
+Only include checkpoints that can be checked using screenshots; mark hidden state as unobservable."""
+
+CHECKPOINT_PROMPT = CONTEXT + """
+Compare the current screenshot and recent actions with the plan's observable checkpoints.
+Do not trust the smaller model's confidence or treat an attempted action as proof of success.
+Assess whether it is making progress toward the next checkpoint. Lack of visible evidence alone is
+UNKNOWN, not a failure. OFF_TRACK requires visible evidence of a wrong state or repeated failed progress.
+Reply exactly:
+STATUS: ON_TRACK, OFF_TRACK, or UNKNOWN
+EVIDENCE: one sentence naming visible evidence and the relevant checkpoint
+ADVICE: only if OFF_TRACK, at most four short sentences of concrete next actions, without coordinates.
+Do not claim to know hidden application state."""
+_PLAN_LOCK = threading.Lock()
+
+
+def parse_checkpoint(text: str) -> tuple[str, str]:
+    status = re.search(r"^STATUS:\s*(ON_TRACK|OFF_TRACK|UNKNOWN)\s*$", text, re.M | re.I)
+    advice = re.search(r"^ADVICE:\s*(.+)", text, re.M | re.S | re.I)
+    return (status.group(1).upper() if status else "UNKNOWN",
+            advice.group(1).strip()[:1200] if advice else "")
 
 
 def _png_block(png: bytes) -> dict:
@@ -125,10 +152,11 @@ def parse_verdict(text: str) -> tuple[bool, str]:
 
 class Router:
     def __init__(self, holo, advisor: Advisor | None, arm: str, seed: int = 0, p_random: float = 0.0,
-                 max_steps: int = 30):
+                 max_steps: int = 30, shared_plan_dir: str | None = None):
         assert arm in ARMS, arm
         self.holo, self.advisor, self.arm, self.p_random = holo, advisor, arm, p_random
         self.rng = random.Random(seed)
+        self.shared_plan_dir, self.plan_seed = shared_plan_dir, seed
         self.max_steps = max_steps
         self.max_advice = MAX_ADVICE * max(1, max_steps // 30)
         self.stall_step = STALL_STEP * max_steps // 30
@@ -149,7 +177,7 @@ class Router:
         self.last_advice_step = -10 ** 6
         self.plan = ""
         self.stats = {"opus_calls": 0, "opus_usd": 0.0, "screens_sent": 0, "advice": 0, "verifies": 0,
-                      "rejections": 0, "plan": 0, "triggers": []}
+                      "rejections": 0, "plan": 0, "checkpoint_checks": 0, "checkpoint_unknown": 0, "triggers": []}
 
     def _recent(self, n: int = 8) -> str:
         return "\n".join(self.history[-n:]) or "(no actions yet)"
@@ -182,10 +210,40 @@ class Router:
         png = obs["screenshot"]
         task_text = f"Task: {instruction}"
 
-        if self.arm in ("plan", "plan_stall") and self.step == 0:
-            self.plan = self._opus("plan", PLAN_PROMPT.format(max_steps=self.max_steps), task_text, png)
-            self.stats["plan"] += 1
+        if self.arm in ("plan", "plan_stall", "checkpoint") and self.step == 0:
+            prompt = CHECKPOINT_PLAN_PROMPT if self.shared_plan_dir else PLAN_PROMPT
+            # Same initial plan for paired arms, generated only once. Cache is scoped to this run.
+            with _PLAN_LOCK:
+                cache = Path(self.shared_plan_dir) / f"{self.plan_seed}-{self.max_steps}.json" if self.shared_plan_dir else None
+                if cache and cache.exists():
+                    saved = json.loads(cache.read_text())
+                    if saved["instruction"] != instruction:
+                        raise ValueError("Shared plan seed collision")
+                    self.plan = saved["plan"]
+                    self.stats["shared_plan_reused"] = 1
+                    self.stats["shared_plan_usd"] = saved["usd"]
+                else:
+                    self.plan = self._opus("plan", prompt.format(max_steps=self.max_steps), task_text, png)
+                    if cache:
+                        cache.parent.mkdir(parents=True, exist_ok=True)
+                        cache.write_text(json.dumps({"instruction": instruction, "plan": self.plan,
+                                                    "usd": self.stats["opus_usd"]}))
+                        self.stats["shared_plan_usd"] = self.stats["opus_usd"]
+                    self.stats["plan"] += 1
             self.holo.task_suffix = f"\n\nA more capable assistant suggests this plan:\n{self.plan}"
+
+        if (self.arm == "checkpoint" and self.step > 0 and self.step % 10 == 0
+                and self.stats["checkpoint_checks"] < self.max_advice):
+            reply = self._opus("checkpoint", CHECKPOINT_PROMPT.format(max_steps=self.max_steps),
+                               f"{task_text}\n\nPlan and checkpoints:\n{self.plan}\n\nRecent actions:\n{self._recent()}", png)
+            self.stats["checkpoint_checks"] += 1
+            status, advice = parse_checkpoint(reply)
+            self.stats["checkpoint_unknown"] += status == "UNKNOWN"
+            self.events.append({"checkpoint_status": status, "step": self.step})
+            if status == "OFF_TRACK" and advice:
+                self.holo.note = advice
+                self.stats["advice"] += 1
+                self.stats["triggers"].append({"step": self.step, "why": "checkpoint visibly off track"})
 
         if self.arm in ("stall", "random", "plan_stall") and self.step > 0:
             why = self._stall_signal(png) if self.arm != "random" else (

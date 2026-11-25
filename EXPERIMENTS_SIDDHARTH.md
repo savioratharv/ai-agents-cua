@@ -159,3 +159,28 @@ A read-only Cost Explorer query on 2026-11-24 was denied for the local IAM user
 assume the full $100 remains. No paid pilot is authorized or launched by this
 budget clarification. Before launch, reconcile existing spend and agree on
 separate Modal/API limits and a concrete pilot estimate.
+
+### Authorized initial checkpoint diagnostic
+
+User confirmed project-wide totals: AWS $100, Modal $100, API $200, then requested
+immediate setup and experiment execution. First diagnostic retains the previously
+quoted $5–10 estimate; allocate at most 45 minutes of one L40S, four t3.medium
+worker slots, and a $3 API stopping threshold (in-flight calls can overshoot that
+threshold; project-wide API limit is $200). Prior spend is still unreconciled.
+The tiny gateway readiness call used 15 input and 5 output tokens.
+
+Treatment: Opus checks visible progress against its own checkpoint plan every
+10 Holo steps, at most five times within 60 steps. UNKNOWN/ON_TRACK never inject
+advice; OFF_TRACK with advice does. No small-model confidence score is used.
+Control: existing plan_stall trigger. Both receive the exact same initial Opus
+checkpoint plan, cached by paired seed within the run. Plan generation is paid
+once physically; analysis must attribute its cost to each standalone arm. This
+changes the control's planning prompt from historical plan_stall, so comparisons
+are within this run, not directly against previously reported numbers.
+
+Four seeded G4 development tasks (two Calc, two Writer), two arms, one repeat:
+eight attempts. No held-out/evaluator data was read for task selection or routing.
+This small diagnostic cannot establish maintained performance or novelty.
+24 offline tests pass. L40S uses max_num_seqs=8 with existing model/context limits.
+Controller watcher and independent systemd deadline stop the dedicated GPU app
+and this run's tagged workers; the repository's local watcher also fetches results.

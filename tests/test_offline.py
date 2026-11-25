@@ -249,3 +249,36 @@ def test_runner_arms_and_paired_seeds(tmp_path):
     assert sorted(a.tag for a in atts) == ["base-r1", "base-r2", "verify-r1", "verify-r2"]
     a, b = (x for x in atts if x.repeat == 1)
     assert seed_of("g4", a) == seed_of("g4", b)
+
+
+def test_checkpoint_checks_do_not_trust_confidence_or_inject_unknown():
+    responses = [_resp(tool_calls=[_call(i, "wait")]) for i in range(31)]
+    r, holo, adv = _router("checkpoint", responses, ["1. Open Calc; checkpoint: Calc visible",
+        "STATUS: UNKNOWN\nEVIDENCE: cannot tell\nADVICE: guess", 
+        "STATUS: OFF_TRACK\nEVIDENCE: wrong dialog\nADVICE: Close the dialog.",
+        "STATUS: ON_TRACK\nEVIDENCE: Calc visible\nADVICE: none"], max_steps=60)
+    for _ in range(31):
+        r.predict("T", {"screenshot": png("same")})
+    assert r.stats["checkpoint_checks"] == 3
+    assert r.stats["checkpoint_unknown"] == 1
+    assert r.stats["advice"] == 1
+    assert r.stats["triggers"][0]["step"] == 20
+    assert r.stats["verifies"] == 0
+
+
+def test_checkpoint_plan_is_identical_across_paired_arms(tmp_path):
+    a, ah, aa = _router("checkpoint", [_resp(tool_calls=[_call(1, "wait")])], ["shared plan"],
+                         shared_plan_dir=str(tmp_path), seed=42)
+    b, bh, ba = _router("plan_stall", [_resp(tool_calls=[_call(1, "wait")])], [],
+                         shared_plan_dir=str(tmp_path), seed=42)
+    a.predict("T", {"screenshot": png("same")})
+    b.predict("T", {"screenshot": png("same")})
+    assert ah.task_suffix == bh.task_suffix
+    assert len(aa.asked) == 1 and not ba.asked
+    assert b.stats["shared_plan_reused"] == 1
+    assert b.stats["shared_plan_usd"] == a.stats["opus_usd"]
+
+
+def test_checkpoint_malformed_status_does_not_trigger():
+    from harness.router import parse_checkpoint
+    assert parse_checkpoint("probably wrong\nADVICE: click it")[0] == "UNKNOWN"
