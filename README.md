@@ -243,6 +243,88 @@ Arm `plan_stall_gate`, which is `plan_stall` plus a gate on every "done" claim, 
   - Skip the gate and hand every "done" claim to Opus to check and finish: about 27 × 8¢ ≈ $2 per 42 attempts, if Opus also opens files to check, as it did here.
   - Reserve a few steps for a takeover, so a claim at step 59 still gets a real check.
 
+### Shadow: does VM evidence fix the gate's blind spot? (`g4-shadow60`, 21 gap tasks × 2, 60 steps)
+
+Arm `plan_stall_shadow`: `plan_stall` unchanged, plus a measurement at each "done" claim that nothing acts on. Runner arguments are in AGENTS.md; `scripts/probe_report.py g4-shadow60 g4-gap60` gives the numbers below.
+- **The evidence** (`harness/probes.py`), read-only, through OSWorld's own VM server:
+  - window titles, status-bar text and open dialogs, from the accessibility tree;
+  - the visible elements of the active window (role, name, text, value);
+  - files under the home directory changed since the attempt started;
+  - the saved text of the newest changed documents (docx/xlsx/pptx, odt/ods/odp, plain text): paragraphs, cell values and formulas, slide text.
+  - It never sees the task config, so it can't read the checker's answers.
+- **Two scores per claim** from Gemini Decision 1, on the same claim: screenshots only (exactly `plan_stall_gate`'s request) and screenshots + the evidence as text (median 5.5k characters).
+- **Labels:** since nothing acted on the scores, each claim's checker score labels both (pass = score ≥ 1).
+
+| On 31 done claims (14 true, 17 false) | AUROC (95% CI, task bootstrap) | False claims caught | True claims rejected |
+|---|---|---|---|
+| Screenshot only | 0.42 [0.22, 0.65] | 3/17 | 1/14 |
+| Screenshot + VM evidence | 0.58 [0.33, 0.83] | 2/17 | 1/14 |
+
+- **Evidence helps the ranking a little, not enough to use.**
+  - On the same claims, evidence minus screenshot AUROC is +0.16, 95% CI [+0.02, +0.28].
+  - But 0.58 is near chance, and at a threshold rejecting ~10% of true claims (the 10th percentile, in-sample) it catches no more false claims.
+- **The screenshot gate is below chance on these tasks** (0.42), confirming the blind spot seen in `g4-gate60`.
+- **Why the evidence misses:** the high-scoring false claims fail on document properties the text extraction doesn't read. Judged from the task instructions only:
+  - charts ("create two column bar charts": P = 0.90);
+  - slide background colours and speaker notes ("purple background, add a note": P = 0.78, 0.70);
+  - number formats and locale ("decimal separator as a comma": P = 0.92, 0.93; the saved cells held plain numbers).
+- **Noise:** the changed-file list also carries background files on every claim (dconf, the VM server's own screenshot, recently-used lists, GNOME notifications). They took no content slots but add clutter.
+- **The probe itself was reliable:** no errors on 31 claims, median 6.7 s per claim (max 14.7).
+- **Success vs `g4-gap60`** (same arm logic, so a replicate):
+  - 16/42 vs 20/42 passes (mean score 42.0% vs 52.4%);
+  - 4 wins, 8 losses, McNemar p = 0.39: within the noise of Holo's sampling and re-drawn Opus plans.
+- **Cost:** Opus $1.82 (plans and advice, about 4¢ per attempt), OpenRouter $0.024 (both scores, ~$0.0008 per claim), GPU + AWS about $4.
+
+**What we learned:**
+- **Reading the saved text isn't enough.** The errors that slip through live in charts, fills, notes and number formats, or in values the checker computes from the file.
+- **Next options:**
+  - extend the extraction (notes, charts, fills, number formats; filter background files) and rerun the shadow arm, noting that these were chosen from this set's failures;
+  - or skip detection and let Opus check and finish every "done" claim. That bounds what any gate could add, since a gate only picks which claims get that check.
+
+### Ceiling for any done gate: Opus checks every claim (`g4-check60`, 21 gap tasks × 2, 60 steps)
+
+Arm `plan_stall_check`: `plan_stall`, plus `plan_stall_gate`'s Opus takeover on **every** "done" claim, with no gate in front.
+- **The takeover:** Opus is told the other agent says it has finished, gets Holo's last actions, checks, and finishes anything missing. It has up to 10 steps within the 60-step budget, and Holo never resumes.
+- **Why it's the ceiling:** a gate can only choose which claims get this takeover, so this arm bounds what any done gate (screenshot, VM evidence, or other) could add.
+- **Comparisons:** paired by (task, repeat) with seed key `g4`, against `g4-gap60` and `g4-shadow60` (both `plan_stall` logic) and `g4-gate60`. Runner arguments are in AGENTS.md.
+
+| On the 21 gap tasks × 2 | Passes (score ≥ 1) | Mean score | Opus $ per attempt |
+|---|---|---|---|
+| plan_stall (`g4-gap60`) | 20/42 | 52.4% | $0.049 |
+| plan_stall (`g4-shadow60`, same logic, a replicate) | 16/42 | 42.0% | $0.043 |
+| plan_stall_gate (`g4-gate60`) | 20/42 | 51.9% | $0.062 |
+| **plan_stall_check (`g4-check60`)** | **21/42** | **50.0%** | **$0.106** |
+| Opus alone | 42/42 | 100% | ~$0.16 |
+
+- **No measurable gain:**
+  - vs `g4-gap60`: +2.4 points, 95% CI [−19.0, +23.8], 8 wins / 7 losses, McNemar p = 1.0;
+  - vs `g4-shadow60`: +11.9 points, CI [−4.8, +28.6], 10 / 5, p = 0.30;
+  - vs the two `plan_stall` runs pooled: 50.0% vs 42.9% passes.
+  - Run-to-run noise on these 42 attempts (20 vs 16 for the same logic) is as large as any effect.
+- **What the takeovers did:**
+  - 26 takeovers (every claim; no claim came with other actions), 3.8 Opus steps on average (max 9), about 8¢ each, $2.18 in all.
+  - 17 of the 26 attempts passed.
+  - **Opus confirmed 9 claims that still failed** (0326d92d ×2, 21ab7b40, 415ef462, 8979838c ×2, a01fbce3, a53f80cd ×2). Judged from the task instructions, these are mostly formatting properties, the kinds the gate also missed:
+    - charts;
+    - font colour and bold, and number types;
+    - slide backgrounds and notes;
+    - decimal separators;
+    - plus one multi-app file task.
+- **Late claims get little room:** 7 claims came at step 50 or later; 3 of those passed.
+- **The other half of the failures is untouched:** 14 attempts ran to the 60-step cap without a claim, so no takeover could start.
+- **Cost:** Opus $4.46 (plans, advice, takeovers), about 2.2× `plan_stall`'s; GPU + AWS about $3.5. Attempts took 871 s on average, vs 665 s in `g4-gap60`.
+
+**What we learned:**
+- **Done gates have little headroom on these tasks.** Checking every claim with Opus, the most any gate could do, adds a few points at most at this sample size, for about 6¢ more per attempt.
+- **Opus's own check is not reliable on these tasks.** About a third of the claims it confirmed still failed, so a stronger detector in front wouldn't change much.
+- **The remaining gap is elsewhere:**
+  - attempts that never finish (a third of attempts hit the cap);
+  - errors that neither the gate nor Opus notices on screen.
+  - Holo's tools and plans (next steps, item 1) and capped attempts are the better targets.
+- **Caveats:**
+  - 42 attempts on tasks chosen because the plan arm failed them.
+  - Takeovers start inside the 60-step budget, so late claims get few Opus steps.
+
 ### Costs so far
 
 | Run(s) | Opus | GPU + AWS |
@@ -254,6 +336,8 @@ Arm `plan_stall_gate`, which is `plan_stall` plus a gate on every "done" claim, 
 | G4 follow-ups | $2.41 | ~$12 |
 | Decision-model offline pilot (OpenRouter) | — | $2.49 |
 | Done gate + Opus takeover (`g4-gate60`) | $2.59 | ~$3, plus $0.007 OpenRouter |
+| VM-evidence shadow run (`g4-shadow60`) | $1.82 | ~$4, plus $0.024 OpenRouter |
+| Opus checks every done claim (`g4-check60`) | $4.46 | ~$3.5 |
 
 - **Per Holo attempt:** about $0.12–0.20, VM plus GPU share.
 - **Opus advisor calls:** about 1–3¢ each.
@@ -264,7 +348,7 @@ Arm `plan_stall_gate`, which is `plan_stall` plus a gate on every "done" claim, 
 1. **Fix Holo's tools and prompts**, then rerun on the dev set:
    - a modifier option on click and drag, for Ctrl/Shift multi-select;
    - a plan prompt that asks for few-action routes (Name Box, typing several cells at once, terminal commands);
-   - a completion check against false "done": a checklist in the plan, plain rule-based checks such as "saved?" or "dialog closed?", or Opus checking and finishing every "done" claim. The screenshot-based Gemini Decision gate caught few of the false claims live (`g4-gate60`), though the Opus takeover behind it worked.
+   - a completion check against false "done": a checklist in the plan, plain rule-based checks such as "saved?" or "dialog closed?", or Opus checking and finishing every "done" claim. The screenshot-based Gemini Decision gate caught few of the false claims live (`g4-gate60`), though the Opus takeover behind it worked; adding accessibility-tree and saved-text evidence helped its ranking only slightly (`g4-shadow60`), and even Opus checking every claim added no measurable gain (`g4-check60`), so done checks have little headroom on the gap tasks.
 
    When comparing edits that don't touch planning, hold the Opus plan fixed per task, so plan sampling doesn't add noise.
 2. **G5:** Holo alone vs the best arm (currently `plan_stall`, 60 steps) on the 100 held-out tasks.
@@ -280,8 +364,11 @@ Arm `plan_stall_gate`, which is `plan_stall` plus a gate on every "done" claim, 
 harness/
   holo_agent.py    Holo-3.1-9B agent: tool schema, prompt, coordinate repair, router hooks
   opus_agent.py    Opus 5.5 alone, Anthropic computer-use tool (G3 upper bound)
-  router.py        G4 arms: base, verify, plan, stall, random, plan_stall, plan_stall_gate (done gate + Opus takeover)
+  router.py        G4 arms: base, verify, plan, stall, random, plan_stall, plan_stall_gate (done gate + Opus takeover),
+                   plan_stall_shadow (VM evidence + both gate scores, measured only), plan_stall_vmgate (gate on evidence),
+                   plan_stall_check (Opus takeover on every done claim, no gate)
   decider.py       the done gate: one Gemini Decision 1 call per done claim via OpenRouter (shared with the offline pilot)
+  probes.py        read-only VM evidence for the done gate: accessibility tree, changed files, saved document text
   uimate.py        UI-Mate-9B in its own agent (G1)
   runner.py        many VMs at once: queue, spot/on-demand slots, void and re-queue, resume, paired seeds
   llm.py           vLLM client with the shared output limits; aws_spot.py: spot launches without editing OSWorld
@@ -295,6 +382,7 @@ scripts/
   g4_report.py, summarize.py, signals.py   analysis; load_test.py, probe.py   serving checks
   decider_offline.py   offline test of decision models (OpenRouter) as a router, on logged runs
   gate_report.py   done gate + takeover run vs the same tasks without it, paired
+  probe_report.py  shadow run: screenshot-only vs screenshot + VM evidence gate on the same claims
 tasks/             frozen task lists (*.json) and the seeded scripts that built them (make_*.py)
 results/<run>/summary.jsonl   one line per attempt: task, arm, repeat, score, steps, end, timings, Opus usage
 tests/test_offline.py         offline tests (no VM, no network)

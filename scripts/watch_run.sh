@@ -4,7 +4,8 @@
 set -u
 RUN=$1; APP=${2:-cua-vllm-holo}
 cd "$(dirname "$0")/.."
-PY=.venv/bin/python
+VENV=.venv/bin; [ -d "$VENV" ] || VENV=.venv/Scripts  # Windows venvs keep executables in Scripts/
+PY=$VENV/python
 remote() { $PY - "$1" <<'PYEOF'
 import subprocess, sys
 sys.path.insert(0, "scripts")
@@ -26,5 +27,5 @@ while true; do
   fi
   sleep 60
 done
-.venv/bin/modal app stop -y "$APP" 2>&1 | tail -1; echo "GPU stopped $(date -u +%H:%M)"
+$VENV/modal app stop -y "$APP" 2>&1 | tail -1; echo "GPU stopped $(date -u +%H:%M)"
 $PY scripts/controller.py fetch 2>&1 | tail -1

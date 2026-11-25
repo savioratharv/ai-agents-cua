@@ -145,7 +145,7 @@ class Runner:
                           recording_update="off",
                           cache_dir=str(ROOT / "cache" / self.args.run / f"slot{slot}"))
 
-    def make_agent(self, calls: CallLog, seed: int, arm: str = ""):
+    def make_agent(self, calls: CallLog, seed: int, arm: str = "", env=None):
         kind = self.args.agent
         if kind == "router":
             from harness.holo_agent import HoloAgent
@@ -154,15 +154,21 @@ class Runner:
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
-            gate = make_opus = None
-            if arm == "plan_stall_gate":
-                from harness.decider import DoneGate, api_key
+            from harness.router import GATE_ARMS, PROBE_ARMS, TAKEOVER_ARMS
+            gate = make_opus = probe = None
+            if arm in GATE_ARMS:
+                from harness.decider import GATE_THRESHOLD, DoneGate, api_key
+                gate = DoneGate(api_key(), threshold=GATE_THRESHOLD if self.args.gate_threshold is None
+                                else self.args.gate_threshold)
+            if arm in TAKEOVER_ARMS:
                 from harness.opus_agent import OpusAgent
-                gate = DoneGate(api_key())
                 # The takeover is the Opus-alone agent (G3's settings: model-default effort).
                 make_opus = lambda n: OpusAgent(make_opus_client(), calls, effort=self.args.effort, max_steps=n)  # noqa: E731
+            if arm in PROBE_ARMS:
+                from harness.probes import VMProbe
+                probe = VMProbe(lambda: env.controller.http_server)  # read at use: each reset starts a new VM
             return Router(holo, advisor, arm, seed=seed, p_random=self.args.p_random,
-                          max_steps=self.args.max_steps, gate=gate, make_opus=make_opus)
+                          max_steps=self.args.max_steps, gate=gate, make_opus=make_opus, probe=probe)
         if kind == "stub":
             from harness.offline import StubAgent
             return StubAgent()
@@ -193,7 +199,7 @@ class Runner:
         (d / "traj.jsonl").unlink(missing_ok=True)
         config = json.loads((self.examples / "examples" / a.domain / f"{a.task}.json").read_text())
         calls = CallLog()
-        agent = self.make_agent(calls, seed_of(self.args.seed_key or self.args.run, a), a.arm)
+        agent = self.make_agent(calls, seed_of(self.args.seed_key or self.args.run, a), a.arm, env=env)
         t0 = time.time()
         try:
             env.reset(task_config=config)
@@ -235,6 +241,8 @@ class Runner:
                     break
         if self.stop.is_set():
             raise StageError("env", InterruptedError("run stopped"))
+        if getattr(agent, "claims", None):  # VM evidence behind each gated claim (local only, like traj.jsonl)
+            (d / "probes.json").write_text(json.dumps(agent.claims, indent=1, ensure_ascii=False, default=str))
         t_steps = time.time()
         time.sleep(self.args.settle)
         try:
@@ -356,7 +364,10 @@ class Runner:
         (self.out / "run.json").write_text(json.dumps({**vars(self.args), "attempts": len(attempts),
                                                        "todo": len(todo), "started": time.time()}, indent=1))
         log.info("%d attempts (%d to do) on %d slots", len(attempts), len(todo), len(slots))
-        if todo and "plan_stall_gate" in (self.args.arms or []) and self.args.env == "aws":
+        if "plan_stall_vmgate" in (self.args.arms or []) and self.args.gate_threshold is None:
+            raise SystemExit("plan_stall_vmgate needs --gate-threshold (fit on a plan_stall_shadow run)")
+        gated = {"plan_stall_gate", "plan_stall_shadow", "plan_stall_vmgate"} & set(self.args.arms or [])
+        if todo and gated and self.args.env == "aws":
             from harness.decider import api_key, check_key
             log.info("OpenRouter key OK for the done gate (limit remaining: %s)", check_key(api_key()))
         if todo and self.args.agent in ("holo", "uimate", "router"):
@@ -421,6 +432,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--agent", choices=["holo", "uimate", "opus", "router", "stub"], required=True)
     ap.add_argument("--arms", nargs="*", help="router: arms to interleave in one queue (harness.router.ARMS)")
     ap.add_argument("--p-random", type=float, default=0.0, help="router arm 'random': advice probability per step")
+    ap.add_argument("--gate-threshold", type=float, help="done gate: reject below this P(complete) (default: "
+                    "decider.GATE_THRESHOLD; required for plan_stall_vmgate)")
     ap.add_argument("--seed-key", help="seed Holo by this key instead of the run name (pairs arms across runs)")
     ap.add_argument("--effort", choices=["low", "medium", "high"], help="opus: output_config.effort (default: model default)")
     ap.add_argument("--budget-usd", type=float, default=100.0, help="opus: stop the run once spend passes this")

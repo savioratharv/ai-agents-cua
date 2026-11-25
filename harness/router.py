@@ -17,6 +17,18 @@ Arms (`ARMS`):
             TAKEOVER_STEPS steps within the attempt's budget, and the attempt ends with Opus's finish or at that
             cap. Holo never gets control back: in G4, rejections sent back to Holo as text rarely recovered.
             `infeasible` claims are not gated (the offline pilot only scored done claims).
+  plan_stall_shadow - plan_stall, unchanged, plus a measurement at each done claim: read-only evidence from the VM
+            (harness/probes.py: window titles, status bar, dialogs, changed files and their saved contents, the
+            active window's visible elements) and two gate scores, screenshot-only (exactly plan_stall_gate's) and
+            screenshot + evidence. Nothing acts on them, so each claim's checker score labels both: this run fits
+            the evidence gate's threshold.
+  plan_stall_vmgate - plan_stall_gate with the evidence gate: same takeover, triggered when P(complete) from
+            screenshot + evidence is below the threshold fit on a shadow run (the runner requires --gate-threshold).
+            The screenshot-only score is still recorded, for comparison.
+  plan_stall_check - plan_stall, plus the same Opus takeover on every done claim, with no gate in front: Opus is told
+            the other agent says it finished, checks, and finishes anything missing (TAKEOVER_STEPS within the budget).
+            This bounds what any done gate could add, since a gate only picks which claims get this takeover. A claim
+            made in the same turn as other actions lets those actions run first; the takeover starts on the next step.
   random  - verify, plus advice at random steps with probability `p_random` per step, same cooldown and cap:
             the control for `stall`. Set p_random from stall's measured rate.
 
@@ -42,7 +54,12 @@ from harness.decider import history_line, recent_text
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_gate")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_gate", "plan_stall_shadow",
+        "plan_stall_vmgate", "plan_stall_check")
+PLAN_STALL = ("plan_stall", "plan_stall_gate", "plan_stall_shadow", "plan_stall_vmgate", "plan_stall_check")
+TAKEOVER_ARMS = ("plan_stall_gate", "plan_stall_vmgate", "plan_stall_check")  # a done claim can go to Opus
+GATE_ARMS = ("plan_stall_gate", "plan_stall_shadow", "plan_stall_vmgate")  # a decision model scores done claims
+PROBE_ARMS = ("plan_stall_shadow", "plan_stall_vmgate")  # VM evidence at each done claim
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 TAKEOVER_STEPS = 10
@@ -74,6 +91,14 @@ Before it starts, write a short plan for this task: at most 8 numbered steps, na
 TAKEOVER_TASK = """{instruction}
 
 Note: another agent has been working on this task on this computer and says it has finished, but an automatic check of the screen doubts that. Its last actions were:
+{recent}
+
+Start from the current screen. Check whether the task is really complete, and if anything is missing or wrong, finish it. If the task is already complete, reply right away with a short report and no tool call."""
+
+# plan_stall_check: the same handover, worded without a doubting check (there is none).
+TAKEOVER_CHECK_TASK = """{instruction}
+
+Note: another agent has been working on this task on this computer and says it has finished. Its last actions were:
 {recent}
 
 Start from the current screen. Check whether the task is really complete, and if anything is missing or wrong, finish it. If the task is already complete, reply right away with a short report and no tool call."""
@@ -141,12 +166,15 @@ def parse_verdict(text: str) -> tuple[bool, str]:
 
 class Router:
     def __init__(self, holo, advisor: Advisor | None, arm: str, seed: int = 0, p_random: float = 0.0,
-                 max_steps: int = 30, gate=None, make_opus=None):
-        """gate: harness.decider.DoneGate (or a stand-in); make_opus(max_steps) -> a fresh OpusAgent."""
+                 max_steps: int = 30, gate=None, make_opus=None, probe=None):
+        """gate: harness.decider.DoneGate (or a stand-in); make_opus(max_steps) -> a fresh OpusAgent;
+        probe: harness.probes.VMProbe (or a stand-in) with start() and collect()."""
         assert arm in ARMS, arm
-        assert (arm == "plan_stall_gate") == (gate is not None and make_opus is not None), "gate arm needs gate + make_opus"
+        assert (arm in GATE_ARMS) == (gate is not None), f"{arm}: gate"
+        assert (arm in TAKEOVER_ARMS) == (make_opus is not None), f"{arm}: make_opus"
+        assert (arm in PROBE_ARMS) == (probe is not None), f"{arm}: probe"
         self.holo, self.advisor, self.arm, self.p_random = holo, advisor, arm, p_random
-        self.gate, self.make_opus = gate, make_opus
+        self.gate, self.make_opus, self.probe = gate, make_opus, probe
         self.rng = random.Random(seed)
         self.max_steps = max_steps
         self.max_advice = MAX_ADVICE * max(1, max_steps // 30)
@@ -171,12 +199,18 @@ class Router:
         self.gate_history: list[str] = []  # Holo's calls in the format the gate was calibrated on
         self.takeover = None
         self.takeover_left = 0
+        self.takeover_due = False  # plan_stall_check: claim made with other actions; take over next step
         self.stats = {"opus_calls": 0, "opus_usd": 0.0, "screens_sent": 0, "advice": 0, "verifies": 0,
                       "rejections": 0, "plan": 0, "triggers": []}
         if self.gate is not None:
             self.stats.update({"gate_p": None, "gate_thr": self.gate.threshold, "gate_usd": 0.0, "gate_error": None,
-                               "gate_screens": 0, "takeover_step": None, "takeover_steps": 0, "takeover_usd": 0.0,
-                               "takeover_end": None})
+                               "gate_screens": 0})
+        if self.gate is not None or self.make_opus is not None:
+            self.stats.update({"takeover_step": None, "takeover_steps": 0, "takeover_usd": 0.0, "takeover_end": None})
+        if self.probe is not None:
+            self.stats.update({"gate_p_screen": None, "gate_p_evidence": None, "probe_s": None, "probe_errors": 0,
+                               "evidence_chars": 0})
+        self.claims: list[dict] = []  # per gated claim: the raw evidence and both scores (saved as probes.json)
 
     def _recent(self, n: int = 8) -> str:
         return "\n".join(self.history[-n:]) or "(no actions yet)"
@@ -210,7 +244,8 @@ class Router:
             return {"takeover": "cap"}, ["DONE"]
         text = instruction
         if not self.takeover.messages:
-            text = TAKEOVER_TASK.format(instruction=instruction, recent=self._recent())
+            task = TAKEOVER_CHECK_TASK if self.arm == "plan_stall_check" else TAKEOVER_TASK
+            text = task.format(instruction=instruction, recent=self._recent())
         before = self.takeover.usd
         response, actions = self.takeover.predict(text, obs)
         cost = self.takeover.usd - before
@@ -227,14 +262,46 @@ class Router:
         out = json.loads(response) if response.startswith("{") else {"raw": response}
         return out, actions
 
+    def _start_takeover(self, step: int) -> None:
+        """Opus gets control from `step` on, for at most TAKEOVER_STEPS steps within the attempt's budget."""
+        n = min(TAKEOVER_STEPS, self.max_steps - step + 1)
+        self.takeover, self.takeover_left = self.make_opus(n), n
+        self.stats["takeover_step"] = step
+
     def _gate(self, instruction: str, png: bytes, n_before: int) -> bool:
         """Check a done claim; True = hand over to Opus. Any gate error lets the claim stand."""
-        res = self.gate.check(instruction, recent_text(self.gate_history[:n_before]), self.first_png, png)
-        self.stats.update(gate_p=res["p"], gate_usd=round(self.stats["gate_usd"] + res["usd"], 6),
-                          gate_error=res["error"], gate_screens=self.stats["gate_screens"] + 2)
-        self.events.append({"gate": res["p"], "threshold": self.gate.threshold, "usd": res["usd"],
+        if self.gate is None:  # plan_stall_check: every claim goes to Opus
+            return True
+        recent = recent_text(self.gate_history[:n_before])
+        if self.probe is None:
+            res = self.gate.check(instruction, recent, self.first_png, png)
+            self._gate_stats(res, "screen")
+            return res["p"] is not None and res["p"] < self.gate.threshold
+        from harness.probes import render
+        ev = self.probe.collect()
+        evidence = render(ev)
+        screen = self.gate.check(instruction, recent, self.first_png, png)
+        rich = self.gate.check(instruction, recent, self.first_png, png, evidence=evidence)
+        self._gate_stats(screen, "screen")
+        self._gate_stats(rich, "evidence")
+        self.stats.update(gate_p_screen=screen["p"], gate_p_evidence=rich["p"], probe_s=ev.get("latency_s"),
+                          probe_errors=self.stats["probe_errors"] + len(ev.get("errors") or []),
+                          evidence_chars=len(evidence))
+        self.claims.append({"step": self.step, "p_screen": screen["p"], "p_evidence": rich["p"],
+                            "evidence": ev, "rendered": evidence})
+        if self.arm not in TAKEOVER_ARMS:  # shadow: measure only
+            return False
+        return rich["p"] is not None and rich["p"] < self.gate.threshold
+
+    def _gate_stats(self, res: dict, kind: str) -> None:
+        self.stats.update(gate_usd=round(self.stats["gate_usd"] + res["usd"], 6),
+                          gate_screens=self.stats["gate_screens"] + 2)
+        if kind == ("screen" if self.probe is None else "evidence"):  # the score this arm decides on
+            self.stats["gate_error"] = res["error"]
+            if self.arm in TAKEOVER_ARMS:
+                self.stats["gate_p"] = res["p"]
+        self.events.append({"gate": res["p"], "kind": kind, "threshold": self.gate.threshold, "usd": res["usd"],
                             "latency_s": res["latency_s"], "error": res["error"]})
-        return res["p"] is not None and res["p"] < self.gate.threshold
 
     def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
         self.events: list[dict] = []
@@ -242,18 +309,23 @@ class Router:
         task_text = f"Task: {instruction}"
         if self.first_png is None:
             self.first_png = png
+            if self.probe is not None:
+                self.probe.start()
 
+        if self.takeover_due:  # the claim's other actions ran last step; hand over now, on the new screen
+            self.takeover_due = False
+            self._start_takeover(self.step + 1)
         if self.takeover is not None:
             self.step += 1
             out, actions = self._takeover_step(instruction, obs)
             return json.dumps({"takeover": out, "router": self.events}, ensure_ascii=False, default=str), actions
 
-        if self.arm in ("plan", "plan_stall", "plan_stall_gate") and self.step == 0:
+        if self.arm in ("plan",) + PLAN_STALL and self.step == 0:
             self.plan = self._opus("plan", PLAN_PROMPT.format(max_steps=self.max_steps), task_text, png)
             self.stats["plan"] += 1
             self.holo.task_suffix = f"\n\nA more capable assistant suggests this plan:\n{self.plan}"
 
-        if self.arm in ("stall", "random", "plan_stall", "plan_stall_gate") and self.step > 0:
+        if self.arm in ("stall", "random") + PLAN_STALL and self.step > 0:
             why = self._stall_signal(png) if self.arm != "random" else (
                 "a scheduled check-in" if self.rng.random() < self.p_random else None)
             if (why and self.stats["advice"] < self.max_advice and self.step - self.last_advice_step >= COOLDOWN):
@@ -277,14 +349,16 @@ class Router:
             self.gate_history.append(history_line(self.step, c))
 
         takeover = None
-        if self.gate is not None and actions and actions[-1] == "DONE" and self.holo.finish_call:
+        if self.arm in TAKEOVER_ARMS + GATE_ARMS and actions and actions[-1] == "DONE" and self.holo.finish_call:
             # Same input as the offline pilot: the screen Holo judged from and its actions before this turn.
-            if len(actions) > 1:
+            if len(actions) > 1 and self.arm == "plan_stall_check" and self.step < self.max_steps:
+                actions = actions[:-1]  # run Holo's other actions first; the takeover starts on the next step
+                self.takeover_due = True
+                self.stats["deferred_claims"] = self.stats.get("deferred_claims", 0) + 1
+            elif len(actions) > 1:
                 self.stats["unverified_claims"] = self.stats.get("unverified_claims", 0) + 1
             elif self._gate(instruction, png, n_gate):
-                self.takeover = self.make_opus(min(TAKEOVER_STEPS, self.max_steps - self.step + 1))
-                self.takeover_left = min(TAKEOVER_STEPS, self.max_steps - self.step + 1)
-                self.stats["takeover_step"] = self.step
+                self._start_takeover(self.step)
                 takeover, actions = self._takeover_step(instruction, obs)
 
         if (self.verify and actions and actions[-1] in ("DONE", "FAIL") and self.holo.finish_call

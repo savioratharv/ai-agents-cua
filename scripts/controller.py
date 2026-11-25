@@ -18,8 +18,10 @@ from __future__ import annotations
 import argparse
 import json
 import shlex
+import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.request
 from pathlib import Path
@@ -52,7 +54,8 @@ def state() -> dict:
 
 def ssh_cmd(host: str, command: str | None = None, tty: bool = False) -> list[str]:
     base = ["ssh", "-i", CFG["key_path"], "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=30",
-            "-o", f"UserKnownHostsFile={ROOT / 'aws' / 'known_hosts'}"]
+            # quoted: ssh splits an unquoted value at spaces (a repo path like ".../AI Agents/...")
+            "-o", f'UserKnownHostsFile="{(ROOT / "aws" / "known_hosts").as_posix()}"']
     if tty:
         base.append("-t")
     return base + [f"ubuntu@{host}"] + ([command] if command else [])
@@ -117,11 +120,58 @@ def cmd_sync(_args) -> None:
     remote_env = "".join(f"export {k}={shlex.quote(v.strip())}\n" for k, v in env.items()
                          if k.startswith(("VLLM_", "OPUS_")) or k in ("CMU_API_KEY", "OPEN_ROUTER_KEY"))
     subprocess.run(ssh_cmd(ip, "mkdir -p ~/cua/aws && umask 077 && cat > ~/cua/.env.sh"), input=remote_env.encode(), check=True)
+    if not shutil.which("rsync"):
+        push_tar(ip)
+        print("synced (tar over ssh: no local rsync, so files deleted here are not deleted there)")
+        return
     rsh = " ".join(shlex.quote(c) for c in ssh_cmd(ip)[:-1])
     subprocess.run(["rsync", "-az", "--delete-after", "--relative", "-e", rsh,
                     "--exclude", "__pycache__", "--exclude", ".git", "--exclude", "OSWorld/cache",
                     "--exclude", "OSWorld/logs", *SYNC, f"ubuntu@{ip}:cua/"], cwd=ROOT, check=True)
     print("synced")
+
+
+def sync_excluded(rel: str) -> bool:
+    """The rsync excludes above, for the tar fallback (rel: a posix path relative to the repo)."""
+    parts = rel.split("/")
+    return "__pycache__" in parts or ".git" in parts or any(
+        rel == p or rel.startswith(p + "/") for p in ("OSWorld/cache", "OSWorld/logs"))
+
+
+def push_tar(ip: str) -> None:
+    """Without rsync (e.g. Git Bash on Windows): stream SYNC as a tar over ssh and unpack it into ~/cua."""
+    def keep(info: tarfile.TarInfo):
+        if sync_excluded(info.name):
+            return None
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        return info
+    proc = subprocess.Popen(ssh_cmd(ip, "mkdir -p ~/cua && tar -xzf - -C ~/cua --no-same-owner"), stdin=subprocess.PIPE)
+    try:
+        with tarfile.open(fileobj=proc.stdin, mode="w|gz") as tar:
+            for path in SYNC:
+                tar.add(ROOT / path, arcname=path, filter=keep)
+    finally:
+        proc.stdin.close()
+    if proc.wait() != 0:
+        sys.exit(f"sync failed: remote tar exited with {proc.returncode}")
+
+
+def pull_tar(ip: str, remote_dir: str, required: bool = True) -> None:
+    """Without rsync: stream ~/cua/<remote_dir> back as a tar and unpack it under the repo, merging like rsync."""
+    cmd = f"cd ~/cua && if [ -d {remote_dir} ]; then tar -cf - {remote_dir}; fi"
+    proc = subprocess.Popen(ssh_cmd(ip, cmd), stdout=subprocess.PIPE)
+    try:
+        with tarfile.open(fileobj=proc.stdout, mode="r|") as tar:
+            for member in tar:
+                tar.extract(member, ROOT, filter="data")  # "data": no absolute paths, links out, or special files
+    except tarfile.ReadError:  # empty stream: the directory doesn't exist there
+        if required:
+            sys.exit(f"fetch failed: nothing to read from ~/cua/{remote_dir}")
+    finally:
+        proc.stdout.close()
+    if proc.wait() != 0 and required:
+        sys.exit(f"fetch failed: remote tar exited with {proc.returncode}")
 
 
 def cmd_setup(_args) -> None:
@@ -152,6 +202,11 @@ def cmd_status(_args) -> None:
 
 def cmd_fetch(_args) -> None:
     ip = state()["ip"]
+    if not shutil.which("rsync"):  # tar re-copies everything each time (rsync copies only what changed)
+        pull_tar(ip, "results")
+        pull_tar(ip, "logs", required=False)
+        print("fetched into results/ and logs/ (tar over ssh)")
+        return
     rsh = " ".join(shlex.quote(c) for c in ssh_cmd(ip)[:-1])
     subprocess.run(["rsync", "-az", "-e", rsh, f"ubuntu@{ip}:cua/results/", str(ROOT / "results") + "/"], check=True)
     subprocess.run(["rsync", "-az", "-e", rsh, f"ubuntu@{ip}:cua/logs/", str(ROOT / "logs") + "/"], check=False)

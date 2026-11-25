@@ -45,8 +45,9 @@ These are not optional.
 | Path | What it is |
 |---|---|
 | `harness/holo_agent.py` | Holo agent: tool schema (0–1000 coords), prompt, screenshot window (first + latest 5), `_fix_coords` repair, router hooks (`task_suffix`, `note`, `reject_finish`). |
-| `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`; stall signals; Opus advisor calls; the Opus takeover after a rejected done claim; per-attempt Opus and gate stats. |
+| `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`, `plan_stall_shadow`, `plan_stall_vmgate`, `plan_stall_check`; stall signals; Opus advisor calls; the Opus takeover after a rejected done claim; per-attempt Opus and gate stats. |
 | `harness/decider.py` | Done gate for `plan_stall_gate`: one Gemini Decision 1 call per done claim via OpenRouter, threshold 0.50 fit offline. Shares its request code with `scripts/decider_offline.py`. Fails open. Needs `OPEN_ROUTER_KEY`. |
+| `harness/probes.py` | Read-only VM evidence for the done gate (arms `plan_stall_shadow`, `plan_stall_vmgate`): window titles, status bar, dialogs and visible elements from the accessibility tree, files changed since the attempt started, and the text of the newest changed documents. Uses OSWorld's VM server only (`/accessibility`, `/file`, `/execute` with `date` and `find`); never sees the task config. Never raises. |
 | `harness/opus_agent.py` | Opus-alone agent (computer-use tool; also the takeover agent), the shared Opus client, and run-wide Opus spend tracking. |
 | `harness/runner.py` | The runner. See `python -m harness.runner --help`. |
 | `harness/llm.py`, `harness/aws_spot.py`, `harness/uimate.py`, `harness/offline.py` | vLLM client and output limits; spot launches; UI-Mate wrapper; stubs for tests. |
@@ -55,6 +56,7 @@ These are not optional.
 | `scripts/aws_setup.py` | One-time AWS setup. Dry run by default; `--apply` to create. |
 | `scripts/watch_run.sh`, `scripts/kill_all.py` | Run watcher (stops the GPU when a run ends), emergency stop. |
 | `scripts/g4_report.py`, `summarize.py`, `signals.py`, `gate_report.py` | Analysis: G4 arm table, G1 per-task table, G2 failure signals, done gate + takeover vs control (paired). |
+| `scripts/probe_report.py` | Shadow run: screenshot-only vs screenshot + VM evidence gate on the same claims (AUROC, task bootstrap), and the suggested `--gate-threshold` for `plan_stall_vmgate`. |
 | `scripts/decider_offline.py` | Offline test of decision models (OpenRouter `/api/alpha/decisions`) on logged runs: `probe`, `done`, `steps`, `report`. Needs `OPEN_ROUTER_KEY`; has a `--max-usd` cap and caches answers in `results/decider/`. |
 | `scripts/load_test.py`, `probe.py` | vLLM load test, single-reply probe. |
 | `scripts/sail_kvm_check.py`, `smoke_agent.py` | Historical. Sail KVM check (result: no KVM); OpenGCUA smoke test (needs an OpenGCUA checkout). |
@@ -132,6 +134,8 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 | `g4-steps60` | `--agent router --run g4-steps60 --tasks /home/ubuntu/cua/tasks/g4_steps60.json --arms plan --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --stagger 3` |
 | `g4-gap60` | `--agent router --run g4-gap60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 15 --ondemand 14 --spot 20 --stagger 3` |
 | `g4-gate60` | `--agent router --run g4-gate60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_gate --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --spot 20 --stagger 3` (needs `OPEN_ROUTER_KEY`; the runner checks it before starting) |
+| `g4-shadow60` | `--agent router --run g4-shadow60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_shadow --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 4 --ondemand 14 --spot 20 --stagger 3` (needs `OPEN_ROUTER_KEY`) |
+| `g4-check60` | `--agent router --run g4-check60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 7 --ondemand 14 --spot 20 --stagger 3` |
 
 `g1-holo` (superseded) used the same arguments as `g1-holo-v2`, with Holo's `tool_choice` set to `"auto"` in code.
 
@@ -143,6 +147,7 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 | `--seed-key` | Seeds Holo by (key, task, repeat), so different arms and different runs are paired. Reuse `g4` to compare with G4. |
 | `--max-steps` | Model calls per attempt. The Opus advisor prompts state the same number; the Opus-alone prompt still says 30, and the takeover prompt states its own cap. |
 | `--budget-usd` | Stops the run once Opus spend passes it. |
+| `--gate-threshold` | Done gate: reject a claim below this P(complete). Default 0.50 (`plan_stall_gate`); required for `plan_stall_vmgate`. |
 | `--only <task-id prefixes>` | Runs a subset of tasks. |
 | `--ondemand` / `--spot` | VM slots of each kind. |
 
@@ -204,4 +209,5 @@ When a run finishes:
 - **Spot limit:** `MaxSpotInstanceCountExceeded` and vCPU-limit errors are capacity waits; the runner retries them without counting a try.
 - **Model timeouts:** Modal 408s from the model are retried.
 - **Scheduler permissions:** the restricted IAM user can create, delete and get schedules, but not update or list them.
+- **Windows (Git Bash, no WSL):** the venv keeps executables in `.venv/Scripts/`; `watch_run.sh` picks that up. Without local `rsync`, `controller.py sync` and `fetch` stream a tar over ssh instead: sync never deletes remote files that were deleted locally, and fetch re-copies all of `results/` each time. In Git Bash, set `MSYS_NO_PATHCONV=1` for `controller.py run`, or it rewrites `/home/ubuntu/...` arguments into Windows paths and the runner exits at once. `watch_run.sh` then stops (undeploys) the Modal app, so `modal deploy` again before the next launch.
 - **Controller auto-terminate:** before 2026-11-24, `controller.py up` set no auto-terminate, and one controller ran idle for about a day. It now terminates itself after `--hours`; running `up` again re-arms the timer.
