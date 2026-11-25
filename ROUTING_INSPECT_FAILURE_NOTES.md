@@ -35,3 +35,28 @@ At this audit, guarded and inspect both score 0 at the 60-step cap. Probe remain
 5. Evaluate saved-artifact success separately from DONE: probe succeeded at cap, guarded claimed DONE and failed. Additional completion prose alone is not progress.
 
 Do not infer a winning method from these tasks. Shared plans control planning, but differing action trajectories and single attempts still confound causal comparisons.
+
+## Later partial update: column charts / 347ef137-7eeb-4c80-a3bb-0951f26a8aff
+
+Inspect passes (score 1, DONE at step 40) with six repair calls/four executed repair actions, one invalid repair reply, and two handbacks. Its attributable API cost is $0.21478 ($0.17731 incremental repair + $0.03747 reused plan). Guarded fails at cap 60 with six repair calls/six actions and $0.19514 including plan. Probe was still running when this update was requested; no paired-three-arm conclusion is drawn.
+
+The inspect trace shows a concrete correction path:
+
+- First stall inspection precedes repair at steps 11–12. Opus selects all in an invalid merged range field and replaces it with `$Sheet1.$A$3:$A$14;$Sheet1.$I$3:$I$14`. The next reply contains both an unsupported `triple_click` and a corrected click object; it is rejected, producing the recorded invalid-repair event and early handback. This was not clean recovery.
+- A second persistent stall leads to Ctrl+A at step 18 and replacement with the comma-separated `$Sheet1.$A$3:$A$14,$Sheet1.$I$3:$I$14` at step 19. The sixth/final repair call explicitly assesses **UNRESOLVED**, describing the remaining selected options, suspect range state and empty preview. It proposes committing/checking the range, choosing columns, unchecking first-row labels and checking the preview. It does not falsely certify success.
+- Holo continues at step 20 by unchecking the first-row label option. At step 21 it reports that bars now appear and chooses columns; at step 22 it reports the correct configuration and finishes the 2019 chart. For the 2020 chart it independently repeats Ctrl+A and uses a comma-separated range at steps 33–34, selects columns, adjusts labels, finishes at 37, saves at 39 and answers at 40. The evaluator reports success.
+
+The guarded branch also identifies the concatenated field and later suspects the separator, but its second three-action burst is spent on field/range-picker/wizard navigation; it does not execute the comma replacement during those repairs. Its budget is exhausted and the episode reaches the cap. This contrast supports investigating repair actions that finish the specific field correction and preserve the lesson for later analogous work, not merely counting more Opus calls.
+
+**Handback caveat:** the structured assessment is present in the event trace, but the current router truncates its serialized handback state to 1,000 characters before passing the note to Holo. The long final assessment's full `next_step` text therefore must not be assumed delivered intact. Executed Opus actions remain in Holo's trajectory; its subsequent comma-range reuse is directly visible. We cannot isolate whether assessment wording, executed-action context or screenshot changes caused continuation success.
+
+This is another observation on the same chart task previously discussed in Atharv's fixes, rather than independent task-level evidence of generalization. It offers a concrete same-task recovery contrast; it does not establish novelty, superiority, or correctness of each intermediate visual claim. No saved-chart artifact was independently inspected for this note.
+
+## Final outcome update
+
+All 24 attempts are now scored; earlier in-progress descriptions above are
+time-stamped audit observations, not the final ranking. Probe passed 04d,
+invoice and exact-color tasks, finishing 6/8. Its failures were 347ef137 and
+adf5e2c3, each using six repair calls. Their $0.38717 combined repair spend
+accounts for 82.3% of probe repair spend. Writer failed in all three arms.
+See ROUTING_INSPECT_PILOT_RESULTS.md for final outcomes and denominators.

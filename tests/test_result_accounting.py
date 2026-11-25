@@ -56,7 +56,7 @@ def test_compact_watcher_stops_before_final_fetch(monkeypatch):
     monkeypatch.setattr(watch, "inspect_run", lambda *args: {
         "seen": True, "finished": False, "alive": False, "scored": 7})
     order = []
-    monkeypatch.setattr(watch.subprocess, "run", lambda *args, **kwargs: order.append("stop"))
+    monkeypatch.setattr(watch.subprocess, "run", lambda *args, **kwargs: (order.append("stop") or SimpleNamespace(returncode=0)))
     monkeypatch.setattr(watch, "fetch_compact", lambda *args: order.append("fetch"))
     assert watch.main() == 0
     assert order == ["stop", "fetch"]

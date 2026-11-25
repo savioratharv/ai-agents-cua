@@ -45,11 +45,14 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ### Current routing work on this branch
 
-Prepared, not yet run: [three-arm local-inspection pilot](ROUTING_INSPECT_PILOT_PROTOCOL.md)
+Completed: [24-attempt local-inspection pilot](ROUTING_INSPECT_PILOT_RESULTS.md)
 on eight existing development tasks, reusing historical plan_stall results.
+Best new arm `holo_probe` passed 6/8 versus baseline 4/8, with API cost per
+success $0.12943 versus $0.12560 (about 3% higher). This is an accuracy/cost
+tradeoff, not established cost superiority or Opus parity.
 [Collaborator review](COLLABORATOR_ROUTING_REVIEW.md) records Atharv's latest
 completion-gate/takeover findings and which principles this experiment reuses.
-Implementation is not evidence of improved accuracy or cost.
+The final report records accounting, failure modes and shutdown evidence.
 
 ### Larger Holo-checkpoint test: partial result (2026-11-25)
 

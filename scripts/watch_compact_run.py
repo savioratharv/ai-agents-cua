@@ -77,13 +77,15 @@ def main():
             ended = state["seen"] and (state["finished"] or not state["alive"])
             if ended:
                 # Stop before syncing: a slow download must not keep inference billed.
-                subprocess.run([str(ROOT / ".venv/bin/modal"), "app", "stop", "-y", args.app],
-                               timeout=30, check=True)
+                stopped = subprocess.run([str(ROOT / ".venv/bin/modal"), "app", "stop", "-y", args.app],
+                                         timeout=30, check=False)
+                if stopped.returncode:
+                    print("GPU stop returned nonzero; preserving final evidence anyway. Verify app state separately.", flush=True)
             fetch_compact(controller, host, args.run)
             failures = 0
             print(f"{state['scored']} scored; compact evidence synced; ended={ended}", flush=True)
             if ended:
-                return 0
+                return 1 if stopped.returncode else 0
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             failures += 1
             print(f"Status/sync attempt failed ({failures}/{args.max_failures}): "

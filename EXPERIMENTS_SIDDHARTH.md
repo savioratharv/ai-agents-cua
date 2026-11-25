@@ -807,3 +807,23 @@ instead of shutdown +3 (which immediately blocks new SSH logins). Final-copy
 access remains open until actual shutdown. GPU/workers still stop immediately;
 absolute run deadline is 22:09 UTC / 17:09 EST, slightly earlier than the original
 65-minute deadline. Controller's independent backstop remains armed.
+
+### Final routing-inspect-v1 pilot, 2026-11-25 17:03 EST
+
+All 24 attempts completed: 11 passes, 13 task failures, zero agent/evaluator
+errors or voids. Baseline was reused. Probe 6/8, guarded 2/8, inspect 3/8;
+historical plan_stall 4/8. Probe API/success $0.12943 vs baseline $0.12560:
+accuracy tradeoff, about 3% higher cost per success. Historical Opus 8/8.
+Actual logged API $1.55962 over 51 calls with shared plans counted once.
+GPU-only estimate ~$2.00 including two failed startups; AWS estimated
+$0.40–$0.70, additional Modal overhead unreconciled. Roughly $4–$5 total,
+not invoice-verified lifetime spend. Final Modal app stopped with zero tasks;
+AWS API returned zero active project workers. All compact results fetched
+before controller shutdown-now returned exit 0. AWS console then remained
+blank, preventing independent confirmation of the controller EC2 state.
+See ROUTING_INSPECT_PILOT_RESULTS.md for full results and limitations.
+
+Post-run watcher fix ensures final compact fetch still executes when Modal
+stop returns nonzero (including an already-stopped application). Seven
+focused accounting/report/watcher tests passed. No method changes were
+applied retrospectively to these results.
