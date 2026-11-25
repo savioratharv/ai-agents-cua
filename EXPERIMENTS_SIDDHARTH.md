@@ -248,3 +248,16 @@ protection for aws/* and included the tracked example config. A temporary-tree
 rsync check verified config updates and preservation of support files. Added a
 fail-closed guard so `controller.py up` cannot create a duplicate when the saved
 controller is stopped/stopping. Generated task caches remain untracked/ignored.
+
+
+Final cleanup verified: all eight pilot workers terminated; no tagged worker
+volumes remain; eight obsolete worker schedules removed. The independent pilot
+deadline timer was canceled after completion. Controller stopped and resized
+from t3.large (8GB) to t3.medium (4GB), left stopped. Console readback verified
+zero pending/running EC2 instances in us-east-1; the two older unrelated
+instances remain stopped and untouched. Modal project app is stopped with zero
+containers. The retained controller disk and Modal caches may still incur storage
+charges. Refresh the controller's public IP before reconnecting after restart.
+
+Results and code through ce036e9 are also saved on the controller's branch.
+Local final cleanup notes are newer; no GitHub push was performed.

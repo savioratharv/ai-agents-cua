@@ -70,7 +70,7 @@ lower total step count is not evidence of cost-preserving performance.
 Logged physical API cost was $0.48297 (plans generated once and shared), plus a
 $0.000176 readiness probe. Standalone costs above charge the initial plan to
 each arm. One L40S ran for roughly 29 minutes: about $0.94 GPU-only at the listed
-$0.000542/second; CPU/memory, storage, build, network and AWS charges are separate
+[$0.000542/second](https://modal.com/pricing); CPU/memory, storage, build, network and AWS charges are separate
 and not yet reconciled to invoices. Four t3.medium slots; all eight attempts
 scored, no void/agent/evaluator errors. L40S utilization averaged 69.8% in one
 20.6-second sample with four workers (45.4 generated tokens/second); this is not
