@@ -89,7 +89,7 @@ Keep the whole rubric under 700 words. These are observations to check, not guar
 
 
 def parse_rubric(text: str) -> dict:
-    rubric = json.loads(text)
+    rubric = parse_json_decision(text, ("checkpoints",))
     if not isinstance(rubric, dict):
         raise ValueError("Expected a rubric object")
     items = rubric.get("checkpoints")
@@ -125,8 +125,8 @@ No markdown. Available tools:
 _PLAN_LOCK = threading.Lock()
 
 
-def parse_repair(text: str) -> dict:
-    """Accept one JSON decision with optional explanatory prose; never execute prose or ambiguous actions."""
+def parse_json_decision(text: str, keys: tuple[str, ...]) -> dict:
+    """Extract one structured decision; reject ambiguity and never execute surrounding prose."""
     decoder = json.JSONDecoder()
     decisions = []
     pos = 0
@@ -140,11 +140,15 @@ def parse_repair(text: str) -> dict:
             pos = start + 1
             continue
         pos = start + end
-        if isinstance(value, dict) and ("name" in value or "handoff" in value):
+        if isinstance(value, dict) and any(key in value for key in keys):
             decisions.append(value)
     if len(decisions) != 1:
         raise ValueError("Expected exactly one repair decision")
     return decisions[0]
+
+
+def parse_repair(text: str) -> dict:
+    return parse_json_decision(text, ("name", "handoff"))
 
 
 def parse_checkpoint(text: str) -> tuple[str, str]:

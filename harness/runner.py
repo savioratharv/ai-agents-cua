@@ -207,6 +207,11 @@ class Runner:
             except ModelUnavailable as error:
                 raise StageError("model", error) from error
             except BaseException as error:
+                # A paid planning call may succeed before parsing fails, before any trajectory row exists.
+                (d / "agent_error.json").write_text(json.dumps({
+                    "error": str(error), "calls": calls.take(),
+                    "router": getattr(agent, "stats", {}), "events": getattr(agent, "events", []),
+                    "plan": getattr(agent, "plan", "")}, default=str))
                 raise StageError("agent", error) from error
             t_model = time.time() - ts
             steps += 1

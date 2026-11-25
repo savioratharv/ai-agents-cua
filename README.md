@@ -43,7 +43,7 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
-**Unevaluated follow-up:** `rubric_repair` adds explicit verification rubrics and bounded, evidence-based recovery handback. It has offline tests but no live results. See [implementation and limitations](EXPERIMENTS_SIDDHARTH.md#rubric-guided-recovery-implemented-not-evaluated-2026-11-25). The tables below describe earlier commits, not this candidate.
+**Follow-up status:** `rubric_repair` adds explicit verification rubrics and bounded, evidence-based recovery handback. Its first smoke test stopped early on two planner JSON parsing errors; no tasks reached evaluation. The parser and failure-cost logging were subsequently fixed offline, without a paid rerun. See [implementation and limitations](EXPERIMENTS_SIDDHARTH.md#rubric-guided-recovery-implemented-not-evaluated-2026-11-25). The tables below describe earlier commits, not this candidate.
 
 ### Holo progress checks with Opus repair (6-task smoke, 2026-11-25)
 

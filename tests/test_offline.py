@@ -548,3 +548,45 @@ def test_rubric_handoff_requires_evidence_and_rechecks_old_completions():
     r._start_local_repair('wrong again')
     assert r._repair('T', {'screenshot': png('b')}) is None
     assert not r.recovery_verified and r.stats['repair_invalid'] == 1
+
+
+def test_rubric_accepts_one_object_with_trailing_prose_not_two_rubrics():
+    import pytest
+    from harness.router import parse_rubric
+    plan = _rubric_plan()
+    assert set(parse_rubric(plan + '\n\nThese checks are screenshot based.')) == {'C1'}
+    assert set(parse_rubric('```json\n' + plan + '\n```')) == {'C1'}
+    with pytest.raises(ValueError):
+        parse_rubric(plan + '\n' + plan)
+
+
+def test_failed_paid_planning_preserves_cost_and_raw_reply(tmp_path, monkeypatch):
+    from harness.runner import Runner, build_parser, load_attempts, StageError
+    import pytest
+    taskfile = tmp_path / 'tasks.json'
+    taskfile.write_text(json.dumps({'tasks': [{'task': 'test', 'domain': 'os'}]}))
+    examples = tmp_path / 'examples' / 'os'
+    examples.mkdir(parents=True)
+    (examples / 'test.json').write_text(json.dumps({'instruction': 'test task'}))
+    args = build_parser().parse_args(['--agent', 'router', '--arms', 'rubric_repair', '--run', 'test',
+        '--out', str(tmp_path / 'out'), '--tasks', str(taskfile), '--env', 'fake', '--wait-after-reset', '0'])
+    runner = Runner(args)
+    runner.examples = tmp_path
+    class BadAgent:
+        stats = {'opus_usd': 0.02}
+        events = []
+        plan = 'malformed paid plan'
+        def __init__(self, calls): self.calls = calls
+        def predict(self, instruction, obs):
+            self.calls.calls.append({'who': 'opus', 'cost_usd': 0.02})
+            raise ValueError('bad plan')
+    class Env:
+        def reset(self, task_config): pass
+        def _get_obs(self): return {'screenshot': png('initial')}
+    monkeypatch.setattr(runner, 'make_agent', lambda calls, *args: BadAgent(calls))
+    attempt = load_attempts(taskfile, 1, None, None, ['rubric_repair'])[0]
+    with pytest.raises(StageError):
+        runner.episode(Env(), attempt, 0, {})
+    saved = json.loads(next((tmp_path / 'out').rglob('agent_error.json')).read_text())
+    assert saved['calls'][0]['cost_usd'] == 0.02
+    assert saved['plan'] == 'malformed paid plan'

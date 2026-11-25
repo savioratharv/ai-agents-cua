@@ -507,3 +507,54 @@ locally because OSWorld task files are absent, and were excluded from the passin
 run. No controller restart, GPU deployment or API call was made for this change.
 Before a paid run, validate the complete suite on the existing controller and
 estimate/authorize that run under AGENTS.md. Report API and GPU costs separately.
+
+### Rubric smoke authorization and protocol (2026-11-25)
+
+User authorized “test it”; six existing development tasks, new arm rubric_repair,
+60 steps, seed key checkpoint-takeover-v1. Generate fresh structured plans and
+count their complete API cost. Historical controls only; no claim of a fresh
+matched Opus-only comparison. Primary objective is success near Opus-only with
+lower API spend under local Holo deployment, not merely a low experiment bill.
+Report rented GPU separately. No held-out tasks.
+
+Estimated incremental experiment spend below $3, API stopping threshold $1.25
+(with margin for in-flight calls), one L40S, six t3.medium workers, existing
+t3.medium controller. Independent cleanup after 35 minutes, worker TTL 35 min,
+controller shutdown after 50 min. Stop early for two invalid repair outputs or
+two agent/evaluator errors. Full controller tests must pass before deployment.
+No automatic paid retry if the candidate has systematic interface failures.
+
+Run name: rubric-repair-v1. Starting code: eb38a56.
+
+### Rubric smoke: stopped on planner parsing failures
+
+`rubric-repair-v1` executed eb38a56; the full controller suite passed (42 tests).
+Command: `--agent router --run rubric-repair-v1 --tasks /home/ubuntu/cua/tasks/takeover_smoke.json --arms rubric_repair --shared-checkpoint-plan --seed-key checkpoint-takeover-v1 --max-steps 60 --budget-usd 1.25 --ondemand 6 --spot 0 --stagger 3 --max-consecutive-voids 2 --stop-grace 60`.
+
+Runner started 07:32:10 UTC, model ready 07:33:40, watcher stopped the run at
+07:36:49 after two zero-step agent errors (1de60575 and 0810415c). Both were
+JSONDecodeError: Extra data, caused by strict whole-response plan parsing. One
+rubric parsed and Holo began acting; no task reached evaluation. The other four
+attempts were interrupted, not scored failures. This run provides no success-rate
+or cost-per-success comparison. No automatic paid rerun was made.
+
+GPU deployment 07:31:47–07:36:53 UTC bounds GPU-only cost at $0.165852. Six workers
+were verified terminated, all six TTL schedules removed, and no run-tagged worker
+volumes remained. Worker base compute is approximately $0.011995, excluding
+controller, CPU credits, disks, IP/network and Modal CPU/RAM/storage.
+
+Only $0.03755 of API cost is persisted in the trajectory. This is a LOWER BOUND,
+not the total: planning errors occurred before trajectory logging, and interrupted
+in-flight requests may also be billed. Exact API spend needs provider-side
+reconciliation. Do not count this failed run as a cheap successful method.
+
+Offline correction: rubric parsing now accepts exactly one rubric object with
+surrounding prose/code fences and rejects ambiguous multiple rubric objects.
+Runner agent failures now preserve pending call costs, raw plan and router events
+in gitignored agent_error.json. Regression tests cover both failures. After the
+fix, 42 local tests pass, with two existing integration tests excluded because
+OSWorld task files remain on the controller. No model/VM rerun of the fix yet.
+
+Controller `sudo shutdown -h now` returned successfully after results were fetched;
+the EC2 page became blank during final verification, so final controller state
+was not independently confirmed. The 50-minute shutdown backstop was also armed.
