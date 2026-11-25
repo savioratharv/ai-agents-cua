@@ -260,6 +260,7 @@ class HoloAgent:
 
     def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
         self.last_progress = None
+        self.last_progress_raw = None
         self.observe(instruction, obs)
         self.turn += 1
         self.finish_call = None
@@ -280,6 +281,7 @@ class HoloAgent:
                 args = json.loads(call.function.arguments or "{}")
                 if self.check_progress:
                     progress = args.pop("progress", None)
+                    self.last_progress_raw = progress
                     if (isinstance(progress, dict) and progress.get("status") in
                             ("MET", "ON_TRACK", "NOT_MET", "UNCERTAIN") and
                             all(isinstance(progress.get(k), str) and progress[k].strip() for k in ("checkpoint", "evidence"))):
@@ -299,6 +301,7 @@ class HoloAgent:
         if not calls:
             self.parse_failures += 1
         self.last_parsed = parsed
-        response = json.dumps({"reasoning": reasoning_of(msg), "content": msg.content or "", "calls": parsed},
+        response = json.dumps({"reasoning": reasoning_of(msg), "content": msg.content or "", "calls": parsed,
+                               **({"raw_progress": self.last_progress_raw} if self.check_progress else {})},
                               ensure_ascii=False)
         return response, actions or ["WAIT"]

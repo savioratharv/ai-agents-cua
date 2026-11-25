@@ -363,3 +363,23 @@ one L40S (max one container). API stop threshold $1.25 physical calls, independe
 Thresholds can overshoot by in-flight calls; the total-spend estimate retains margin.
 Same early-stop watcher for two invalid repairs or two agent/evaluator errors.
 Cost accounting must include the GPU, not just the reduction in Opus calls.
+
+
+### Early-stop and parser correction, same smoke test
+
+The watcher stopped the initial execution at 06:24:06 after two Opus repair
+replies included explanatory prose before an otherwise valid JSON action. No
+invalid action was executed. One task had completed successfully; five were
+interrupted and have no scores. Logged API cost before interruption: $0.09753.
+The initial Modal deployment interval 06:16:22–06:24:24 bounds GPU-only cost at
+$0.261244. All initial trajectories are preserved in `holo-checkpoint-v1-initial`.
+This is an interface failure, not evidence of the method's success rate.
+
+Correction: for holo_checkpoint only, extract exactly one JSON repair decision
+from optional surrounding prose; reject ambiguous multiple decisions and continue
+using the existing whitelist of actions. Also log raw Holo progress objects to
+explain malformed/missing reports. The complete task already finished without
+Opus repair and is unaffected by this parser correction; resume only the five
+unfinished tasks, with original plans/seeds and the original 35-minute global
+deadline. Archive interrupted trajectories before resetting them. This remains
+within the original below-$5 smoke envelope; report interruption costs separately.

@@ -93,6 +93,28 @@ No markdown. Available tools:
 _PLAN_LOCK = threading.Lock()
 
 
+def parse_repair(text: str) -> dict:
+    """Accept one JSON decision with optional explanatory prose; never execute prose or ambiguous actions."""
+    decoder = json.JSONDecoder()
+    decisions = []
+    pos = 0
+    while pos < len(text):
+        start = text.find("{", pos)
+        if start < 0:
+            break
+        try:
+            value, end = decoder.raw_decode(text[start:])
+        except ValueError:
+            pos = start + 1
+            continue
+        pos = start + end
+        if isinstance(value, dict) and ("name" in value or "handoff" in value):
+            decisions.append(value)
+    if len(decisions) != 1:
+        raise ValueError("Expected exactly one repair decision")
+    return decisions[0]
+
+
 def parse_checkpoint(text: str) -> tuple[str, str]:
     status = re.search(r"^STATUS:\s*(ON_TRACK|OFF_TRACK|UNKNOWN)\s*$", text, re.M | re.I)
     advice = re.search(r"^ADVICE:\s*(.+)", text, re.M | re.S | re.I)
@@ -242,7 +264,7 @@ class Router:
                            f"Recent actions (attempts, not proof of success):\n{self._recent(20)}\n"
                            f"Repair actions remaining: {self.repair_left}", obs["screenshot"])
         try:
-            choice = json.loads(reply)
+            choice = parse_repair(reply) if self.arm == "holo_checkpoint" else json.loads(reply)
             if choice.get("handoff") is True:
                 self.repair_left = 0
                 self.holo.note = "Recovery observation (verify against current screen): " + str(choice.get("state", ""))[:1000]

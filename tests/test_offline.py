@@ -426,3 +426,21 @@ def test_holo_missing_reports_are_not_treated_as_success():
     r.predict('Task', {'screenshot': png('b')})
     assert r.stats['holo_missing'] == 2 and r.stats['takeovers'] == 1
     assert r.stats['repair_actions'] == 0 and r.step == 2
+
+
+def test_holo_repair_accepts_one_json_decision_with_prose_but_not_ambiguity():
+    import pytest
+    from harness.router import parse_repair
+    decision = '{"name":"hotkey","args":{"keys":["ctrl","shift","down"]}}'
+    assert parse_repair('I will select the paragraphs.\n\n' + decision)['name'] == 'hotkey'
+    assert parse_repair('```json\n' + decision + '\n```')['args']['keys'] == ['ctrl', 'shift', 'down']
+    with pytest.raises(ValueError):
+        parse_repair(decision + '\n' + decision)
+    with pytest.raises(ValueError):
+        parse_repair('Just run arbitrary code')
+    r, holo, adv = _router('holo_checkpoint', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('NOT_MET'))])],
+        ['plan', 'I will select the paragraphs.\n\n' + decision])
+    actions = r.predict('Task', {'screenshot': png('wrong')})[1]
+    assert len(actions) == 1 and "'ctrl', 'shift', 'down'" in actions[0]
+    assert r.stats['repair_invalid'] == 0 and r.stats['repair_actions'] == 1
