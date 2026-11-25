@@ -444,3 +444,107 @@ def test_holo_repair_accepts_one_json_decision_with_prose_but_not_ambiguity():
     actions = r.predict('Task', {'screenshot': png('wrong')})[1]
     assert len(actions) == 1 and "'ctrl', 'shift', 'down'" in actions[0]
     assert r.stats['repair_invalid'] == 0 and r.stats['repair_actions'] == 1
+
+
+def _rubric_plan(n=1):
+    return json.dumps({'checkpoints': [dict(id=f'C{i}', requirement='requested value',
+        action='edit value', **{'pass': 'field shows requested value', 'fail': 'field shows different value'},
+        inspect='open properties and read field') for i in range(1, n + 1)]})
+
+
+def _rubric_progress(status='MET', checkpoint='C1'):
+    return dict(status=status, checkpoint=checkpoint, evidence='Properties field visibly reads requested value')
+
+
+def test_rubric_missing_metadata_does_not_buy_repair():
+    r, holo, adv = _router('rubric_repair', [
+        _resp(tool_calls=[_call(i, 'wait')]) for i in range(2)], [_rubric_plan()])
+    r.predict('T', {'screenshot': png('a')})
+    r.predict('T', {'screenshot': png('b')})
+    assert r.stats['opus_calls'] == 1 and r.stats['takeovers'] == 0
+    assert not r.checkpoint_evidence
+
+
+def test_rubric_completion_requires_all_checkpoint_evidence():
+    r, holo, adv = _router('rubric_repair', [
+        _resp(tool_calls=[_call(1, 'answer', content='done', progress=_rubric_progress())]),
+        _resp(tool_calls=[_call(2, 'answer', content='done', progress=_rubric_progress(checkpoint='C2'))])],
+        [_rubric_plan(2)])
+    assert r.predict('T', {'screenshot': png('a')})[1] == ['WAIT']
+    assert not r.history
+    assert r.predict('T', {'screenshot': png('b')})[1] == ['DONE']
+    assert r.stats['opus_calls'] == 1
+    assert any(m.get('content', '').startswith('NOT EXECUTED:') for m in holo.messages if m['role'] == 'tool')
+
+
+def test_rubric_wrong_id_cannot_escalate_or_complete():
+    r, holo, adv = _router('rubric_repair', [
+        _resp(tool_calls=[_call(1, 'answer', content='done', progress=_rubric_progress('NOT_MET', 'invented'))])],
+        [_rubric_plan()])
+    assert r.predict('T', {'screenshot': png('a')})[1] == ['WAIT']
+    assert r.stats['takeovers'] == 0
+
+
+def test_rubric_recovery_can_continue_past_three_actions_and_caps_calls():
+    r, holo, adv = _router('rubric_repair', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_rubric_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_rubric_progress('ON_TRACK'))])],
+        [_rubric_plan()] + ['{"name":"hotkey","args":{"keys":["esc"]}}'] * 5 +
+        [json.dumps(dict(handoff=True, status='UNRESOLVED', checkpoint='C1',
+                        evidence='field still wrong', next_step='inspect properties', state='dialog open'))])
+    for i in range(6):
+        r.predict('T', {'screenshot': png(str(i))})
+    assert r.stats['repair_actions'] == 5 and r.repair_calls == 6
+    assert r.stats['opus_calls'] == 7 and not r.recovery_verified
+    assert r.stats['handoffs'] == 1
+    assert 'UNRESOLVED' in json.dumps(holo.messages)
+    for i in range(7):
+        holo.client.responses.append(_resp(tool_calls=[_call(i+3, 'wait', progress=_rubric_progress('NOT_MET'))]))
+        r.predict('T', {'screenshot': png(str(i+20))})
+    assert r.repair_calls == 6 and r.stats['opus_calls'] == 7
+
+
+def test_rubric_last_repair_call_cannot_execute_unverified_action():
+    r, holo, adv = _router('rubric_repair', [], ['{"name":"type","args":{"text":"must not execute"}}'])
+    r.rubric = {'C1': {}}
+    r.events = []
+    r.repair_left = 1
+    assert r._repair('T', {'screenshot': png('a')}) is None
+    assert r.stats['repair_actions'] == 0 and r.stats['repair_invalid'] == 1
+
+
+def test_rubric_cache_is_separate_and_invalid_plan_not_cached(tmp_path):
+    import pytest
+    r, holo, adv = _router('rubric_repair', [], ['not json'], shared_plan_dir=str(tmp_path))
+    with pytest.raises(ValueError):
+        r.predict('T', {'screenshot': png('a')})
+    assert not list(tmp_path.iterdir())
+    assert r.stats['opus_calls'] == 1
+
+
+def test_rubric_new_cache_does_not_reuse_old_plan(tmp_path):
+    old = tmp_path / '0-30.json'
+    old.write_text(json.dumps(dict(instruction='T', plan='old freeform plan', usd=0.1)))
+    r, holo, adv = _router('rubric_repair', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_rubric_progress())])],
+        [_rubric_plan()], shared_plan_dir=str(tmp_path))
+    r.predict('T', {'screenshot': png('a')})
+    assert r.stats['plan'] == 1 and (tmp_path / '0-30-rubric-v1.json').exists()
+    assert json.loads(old.read_text())['plan'] == 'old freeform plan'
+
+
+def test_rubric_handoff_requires_evidence_and_rechecks_old_completions():
+    r, holo, adv = _router('rubric_repair', [], [
+        json.dumps(dict(handoff=True, status='RECOVERED', checkpoint='C1',
+                        evidence='dialog closed', next_step='inspect field', state='document visible')),
+        '{"handoff":true,"state":"fixed"}'])
+    r.rubric = {'C1': {}}
+    r.checkpoint_evidence = {'C1': {'evidence': 'old state'}}
+    r.events = []
+    r._start_local_repair('wrong state')
+    assert not r.checkpoint_evidence
+    assert r._repair('T', {'screenshot': png('a')}) is None
+    assert r.recovery_verified and r.stats['recovery_verified'] == 1
+    r._start_local_repair('wrong again')
+    assert r._repair('T', {'screenshot': png('b')}) is None
+    assert not r.recovery_verified and r.stats['repair_invalid'] == 1

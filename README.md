@@ -43,6 +43,8 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
+**Unevaluated follow-up:** `rubric_repair` adds explicit verification rubrics and bounded, evidence-based recovery handback. It has offline tests but no live results. See [implementation and limitations](EXPERIMENTS_SIDDHARTH.md#rubric-guided-recovery-implemented-not-evaluated-2026-11-25). The tables below describe earlier commits, not this candidate.
+
 ### Holo progress checks with Opus repair (6-task smoke, 2026-11-25)
 
 `holo-checkpoint-v1`: Opus plans once, Holo reports progress in its ordinary action

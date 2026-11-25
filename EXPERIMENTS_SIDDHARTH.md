@@ -462,3 +462,49 @@ Resume command (original deadline unchanged; worker TTL 25 minutes):
 ```bash
 --agent router --run holo-checkpoint-v1 --tasks /home/ubuntu/cua/tasks/takeover_smoke.json --arms holo_checkpoint --shared-checkpoint-plan --seed-key checkpoint-takeover-v1 --max-steps 60 --budget-usd 1.15 --ondemand 5 --spot 0 --stagger 3 --max-consecutive-voids 2 --stop-grace 60
 ```
+
+### Rubric-guided recovery: implemented, not evaluated (2026-11-25)
+
+New opt-in arm `rubric_repair`; prior measured arms remain unchanged. This is an
+untested candidate, not a new result. Opus generates one structured plan with up
+to six checkpoint IDs, each specifying the task requirement, execution instruction,
+observable pass condition, visible contradiction, and cheapest UI inspection.
+The prompt prohibits invented expected values and marks unverifiable hidden state
+UNOBSERVABLE. No extra paid planning retry: malformed rubrics fail explicitly.
+The rubric cache uses a separate versioned filename, so old freeform plans cannot
+silently become rubric plans.
+
+Holo uses its existing action-call progress object with exact checkpoint IDs and
+observed evidence. Missing/invalid metadata requests a local correction; it does
+not itself buy Opus calls. Actual reported contradictions, two valid uncertainty
+reports, or the existing independent stall signal may trigger repair. DONE is
+blocked until every rubric ID has a MET observation; new non-MET observations
+invalidate that item's prior evidence. Repairs clear the evidence ledger for
+reinspection. The ledger enforces coverage, not truth: Holo can still misread a
+screen, and intervening edits can invalidate previous observations. The prompt
+requires reinspection after relevant edits; there is no general automatic semantic
+dependency detector. The rubric itself may omit or misstate a requirement.
+
+Recovery uses a pooled maximum of six Opus decisions per episode, at most two
+bursts, rather than forcing every burst to end after three decisions. The last
+available decision is reserved for an assessment of the resulting screenshot.
+Handback requires RECOVERED/UNRESOLVED, a rubric ID, visible evidence, current state
+and next step. Invalid or exhausted recovery is explicitly unverified; it never
+becomes proof of success. Actions and observations remain in Holo's continuous
+history. Up to five actions plus the final assessment can be used in one burst.
+The common episode step cap still applies. There are no periodic paid checkers.
+This preserves the previous maximum recovery-call count, not a fixed dollar cost:
+prompt/output length and provider retries still affect billing.
+
+Trace motivation: the chart repair corrected an estimated total in the original
+plan; another burst ended at opening Data Ranges, before the edit was completed.
+The reference trace contains an asserted completion that failed evaluation; its
+precise artifact-level cause has not been established. These traces motivate the
+candidate, not evidence that it fixes either task.
+
+Validation: 40 offline tests pass. Two existing fake-runner integration tests fail
+locally because OSWorld task files are absent, and were excluded from the passing
+run. No controller restart, GPU deployment or API call was made for this change.
+Before a paid run, validate the complete suite on the existing controller and
+estimate/authorize that run under AGENTS.md. Report API and GPU costs separately.
+

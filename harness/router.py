@@ -38,7 +38,7 @@ from harness.holo_agent import TOOLS as HOLO_TOOLS
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair")
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 
@@ -70,6 +70,38 @@ CHECKPOINT_PLAN_PROMPT = PLAN_PROMPT + """
 For each numbered step include an observable checkpoint: what should visibly appear on screen after
 that step. Distinguish observations from assumptions. Do not assume that clicking or typing succeeded.
 Only include checkpoints that can be checked using screenshots; mark hidden state as unobservable."""
+
+RUBRIC_PLAN_PROMPT = CONTEXT + """
+Write a compact verification rubric for the smaller model, at most 6 checkpoints.
+Use only the task and screenshot, never invent expected numbers, contents or UI labels.
+Each checkpoint must name one task requirement, a concrete pass condition, a visible
+contradiction, and the cheapest UI inspection that reveals the difference. A clicked
+button, attempted action, matching appearance or confidence is not proof of hidden state.
+For hidden state (e.g. a live reference versus plain text), specify a UI inspection;
+if no inspection is available, explicitly say UNOBSERVABLE, never invent a test.
+Include a short execution instruction. Cover every task requirement, including saving
+when requested. Reuse the task's exact requested values; do not estimate derived values.
+Return ONLY JSON with this structure (1-6 entries, IDs C1, C2, ...):
+{{"checkpoints":[{{"id":"C1","requirement":"...","action":"...",
+"pass":"...","fail":"...","inspect":"..."}}]}}
+Keep the whole rubric under 700 words. These are observations to check, not guaranteed facts.
+"""
+
+
+def parse_rubric(text: str) -> dict:
+    rubric = json.loads(text)
+    if not isinstance(rubric, dict):
+        raise ValueError("Expected a rubric object")
+    items = rubric.get("checkpoints")
+    if not isinstance(items, list) or not 1 <= len(items) <= 6:
+        raise ValueError("Expected 1-6 rubric checkpoints")
+    for index, item in enumerate(items, 1):
+        if (not isinstance(item, dict) or item.get("id") != f"C{index}" or
+                not all(isinstance(item.get(k), str) and item[k].strip()
+                        for k in ("requirement", "action", "pass", "fail", "inspect"))):
+            raise ValueError("Malformed rubric checkpoint")
+    return {item["id"]: item for item in items}
+
 
 CHECKPOINT_PROMPT = CONTEXT + """
 Compare the current screenshot and recent actions with the plan's observable checkpoints.
@@ -202,7 +234,11 @@ class Router:
 
     def reset(self, *args, **kwargs) -> None:
         self.holo.reset(*args, **kwargs)
-        self.holo.check_progress = self.arm == "holo_checkpoint"
+        self.holo.check_progress = self.arm in ("holo_checkpoint", "rubric_repair")
+        self.rubric = {}
+        self.checkpoint_evidence = {}
+        self.repair_calls = 0
+        self.recovery_verified = False
         self.uncertain_run = 0
         self.step = 0
         self.history: list[str] = []
@@ -245,30 +281,58 @@ class Router:
     def _start_local_repair(self, reason: str):
         self.stats["takeovers"] += 1
         self.stats["triggers"].append({"step": self.step, "why": reason})
-        self.repair_left = min(3, self.max_steps - self.step)
+        self.repair_left = min(6 - self.repair_calls if self.arm == "rubric_repair" else 3,
+                               self.max_steps - self.step)
         self.repair_reason = reason
+        self.recovery_verified = False
+        if self.arm == "rubric_repair":
+            self.checkpoint_evidence.clear()
         self.handback_pending = True
         self.uncertain_run = 0
         self.holo.note = "Repair trigger (not proof of failure): " + reason
 
     def _repair(self, instruction: str, obs: dict):
         prompt = REPAIR_PROMPT
-        if self.arm == "holo_checkpoint":
+        if self.arm in ("holo_checkpoint", "rubric_repair"):
             prompt += ("\nThe trigger is an UNVERIFIED Holo report or cheap stall signal. Diagnose it from "
                        "the current screenshot and choose the first repair action in this same response. "
                        "If no repair is warranted, hand back. All recent action coordinates are normalized "
                        "0..1000 in both axes, not 1280x720 pixels.")
+        if self.arm == "rubric_repair":
+            self.repair_calls += 1
+            self.stats["repair_calls"] = self.repair_calls
+            prompt += ("\nRecover to a stable, visibly verified state, not merely a completed click. "
+                       "Continue until the failed rubric condition is satisfied or the trigger is disproved. "
+                       "Handback JSON must include handoff=true, status=RECOVERED or UNRESOLVED, "
+                       "checkpoint (a rubric ID), evidence (visible observation), next_step and state. "
+                       "RECOVERED means the LOCAL problem is resolved, not the whole task. "
+                       "Do not excuse a task requirement as cosmetic. UNRESOLVED must explain the blocker. "
+                       "Your last permitted call must return a handback assessment, not another action.")
+            if self.repair_left == 1:
+                prompt += "\nTHIS IS YOUR LAST CALL: assess the current screen and hand back."
         reply = self._opus("repair", prompt,
                            f"Task: {instruction}\nPlan: {self.plan}\n"
                            f"Failure evidence: {self.repair_reason}\n"
                            f"Recent actions (attempts, not proof of success):\n{self._recent(20)}\n"
                            f"Repair actions remaining: {self.repair_left}", obs["screenshot"])
         try:
-            choice = parse_repair(reply) if self.arm == "holo_checkpoint" else json.loads(reply)
+            choice = parse_repair(reply) if self.arm in ("holo_checkpoint", "rubric_repair") else json.loads(reply)
             if choice.get("handoff") is True:
+                if self.arm == "rubric_repair":
+                    if (choice.get("status") not in ("RECOVERED", "UNRESOLVED") or
+                            choice.get("checkpoint") not in self.rubric or
+                            not all(isinstance(choice.get(k), str) and choice[k].strip()
+                                    for k in ("evidence", "next_step", "state"))):
+                        raise ValueError("Handback needs evidence and a next step")
+                    self.recovery_verified = choice["status"] == "RECOVERED"
+                    self.stats["recovery_verified"] = self.stats.get("recovery_verified", 0) + self.recovery_verified
+                    self.events.append({"recovery_assessment": choice})
+                    choice["state"] = json.dumps(choice)
                 self.repair_left = 0
                 self.holo.note = "Recovery observation (verify against current screen): " + str(choice.get("state", ""))[:1000]
                 return None
+            if self.arm == "rubric_repair" and self.repair_left == 1:
+                raise ValueError("Final repair call is reserved for observed handback")
             name, args = choice["name"], choice["args"]
             if not isinstance(args, dict):
                 raise ValueError("Repair arguments must be an object")
@@ -290,11 +354,12 @@ class Router:
         png = obs["screenshot"]
         task_text = f"Task: {instruction}"
 
-        if self.arm in ("plan", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint") and self.step == 0:
-            prompt = CHECKPOINT_PLAN_PROMPT if self.shared_plan_dir else PLAN_PROMPT
+        if self.arm in ("plan", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair") and self.step == 0:
+            prompt = (RUBRIC_PLAN_PROMPT if self.arm == "rubric_repair" else
+                      CHECKPOINT_PLAN_PROMPT if self.shared_plan_dir else PLAN_PROMPT)
             # Same initial plan for paired arms, generated only once. Cache is scoped to this run.
             with _PLAN_LOCK:
-                cache = Path(self.shared_plan_dir) / f"{self.plan_seed}-{self.max_steps}.json" if self.shared_plan_dir else None
+                cache = Path(self.shared_plan_dir) / f"{self.plan_seed}-{self.max_steps}{'-rubric-v1' if self.arm == 'rubric_repair' else ''}.json" if self.shared_plan_dir else None
                 if cache and cache.exists():
                     saved = json.loads(cache.read_text())
                     if saved["instruction"] != instruction:
@@ -304,6 +369,8 @@ class Router:
                     self.stats["shared_plan_usd"] = saved["usd"]
                 else:
                     self.plan = self._opus("plan", prompt.format(max_steps=self.max_steps), task_text, png)
+                    if self.arm == "rubric_repair":
+                        parse_rubric(self.plan)  # reject malformed plans without a paid retry
                     if cache:
                         cache.parent.mkdir(parents=True, exist_ok=True)
                         cache.write_text(json.dumps({"instruction": instruction, "plan": self.plan,
@@ -312,14 +379,26 @@ class Router:
                     self.stats["plan"] += 1
             self.holo.task_suffix = f"\n\nA more capable assistant suggests this plan:\n{self.plan}"
 
-        local_monitor = self.arm == "holo_checkpoint"
+            if self.arm == "rubric_repair":
+                self.rubric = parse_rubric(self.plan)
+                self.holo.task_suffix += (
+                    "\nUse exact checkpoint IDs in progress.checkpoint. Compare the observed value "
+                    "with the rubric pass/fail condition; cite the actual text/value/control state. "
+                    "If hidden, perform its inspect step; UNOBSERVABLE is UNCERTAIN, never MET. "
+                    "Report MET only from the current screenshot BEFORE acting. Reinspect conditions "
+                    "after edits that could invalidate them. Before answer, inspect every requirement; "
+                    "a report of intended actions is not evidence. Missing reports require correction "
+                    "in your next ordinary action call, not a request for Opus.")
+
+        local_monitor = self.arm in ("holo_checkpoint", "rubric_repair")
         if local_monitor and self.step > 0:
             signal = self._stall_signal(png)
             # No elapsed-step-only escalation: use actual repetition or still-screen evidence.
             if signal and signal.startswith("it has used"):
                 signal = None
             if (signal and not self.repair_left and not self.handback_pending
-                    and self.stats["takeovers"] < 2 and self.step - self.last_advice_step >= COOLDOWN):
+                    and self.stats["takeovers"] < 2 and (self.arm != "rubric_repair" or self.repair_calls < 6)
+                    and self.step - self.last_advice_step >= COOLDOWN):
                 self._start_local_repair("Unverified stall signal: " + signal)
 
         takeover = self.arm == "checkpoint_takeover"
@@ -359,6 +438,11 @@ class Router:
                                "The preceding actions are part of this same trajectory. "
                                "Check their visible effects; do not repeat completed work. "
                                "The repair action allowance has ended; this does not prove the problem is fixed.")
+            if self.arm == "rubric_repair":
+                self.holo.note += ("\nRecovery assessment: " +
+                                   ("Opus reports local recovery; verify against the rubric."
+                                    if self.recovery_verified else
+                                    "UNRESOLVED: no verified recovery. Inspect the failed condition before proceeding."))
             self.events.append({"handoff": "holo", "step": self.step})
 
         if self.arm in ("stall", "random", "plan_stall") and self.step > 0:
@@ -384,10 +468,30 @@ class Router:
             status = progress["status"] if progress else "UNCERTAIN"
             self.stats["holo_not_met"] += status == "NOT_MET"
             self.stats["holo_uncertain"] += status == "UNCERTAIN"
-            self.uncertain_run = self.uncertain_run + 1 if status == "UNCERTAIN" else 0
+            valid_rubric_report = bool(progress and progress["checkpoint"] in self.rubric)
+            if self.arm == "rubric_repair":
+                if not valid_rubric_report:
+                    status = "UNCERTAIN"
+                    self.holo.note = "Missing/invalid rubric report. Use an exact checkpoint ID and visible evidence in your next ordinary action."
+                else:
+                    key = progress["checkpoint"]
+                    self.checkpoint_evidence.pop(key, None)
+                    if status == "MET":
+                        self.checkpoint_evidence[key] = {"step": self.step, "evidence": progress["evidence"]}
+                if "DONE" in actions and (len(actions) != 1 or not valid_rubric_report or
+                                          set(self.checkpoint_evidence) != set(self.rubric)):
+                    self.holo.discard_last_actions("Completion not established. Inspect and report missing rubric conditions: " +
+                                                   ", ".join(sorted(set(self.rubric) - set(self.checkpoint_evidence))))
+                    self.stats["completion_blocked"] = self.stats.get("completion_blocked", 0) + 1
+                    self.events.append({"completion_blocked": True, "evidence": dict(self.checkpoint_evidence)})
+                    self.holo.last_parsed = []  # discarded claims must not enter executed action history
+                    actions = ["WAIT"]
+            self.uncertain_run = (self.uncertain_run + 1 if status == "UNCERTAIN" and
+                                  (self.arm != "rubric_repair" or valid_rubric_report) else 0)
             self.events.append({"holo_checkpoint": progress or {"status": "UNCERTAIN", "evidence": "missing or invalid report"},
                                 "step": self.step})
-            if (self.stats["takeovers"] < 2 and self.step - 1 - self.last_advice_step >= COOLDOWN
+            if (self.stats["takeovers"] < 2 and (self.arm != "rubric_repair" or self.repair_calls < 6)
+                    and self.step - 1 - self.last_advice_step >= COOLDOWN
                     and (status == "NOT_MET" or self.uncertain_run >= 2)):
                 reason = "Unverified Holo checkpoint report: " + json.dumps(progress or {"status": "UNCERTAIN", "evidence": "two missing or uncertain reports"})
                 self.holo.discard_last_actions("Repair controller is checking this state before any proposed action runs.")
