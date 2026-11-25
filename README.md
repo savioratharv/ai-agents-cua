@@ -148,6 +148,101 @@ On 21 tasks Opus beat the plan arm, a gap of 18 task-points from 36 failed plan 
   - 11 false "done", now the largest bucket;
   - 9 at the 60-step cap, including both Ctrl/Shift multi-select tasks.
 
+### Offline: decision models as a cheap router (no new runs)
+
+Can a closed-question "decision" model, at about $0.0003 a call, tell us when Holo needs help? `scripts/decider_offline.py` replays logged Holo attempts through OpenRouter's `/api/alpha/decisions` and compares the answers with the checker's scores. Only the task instruction and screenshots are sent; checker configs never are.
+
+- **Models:**
+  - `google/gemini-decision-1`;
+  - `openai/gpt-6-luna-decisions`;
+  - `typesafe/jev-1.14`.
+- **Inputs:** 1280×720 PNGs, the same bytes for each model.
+- **Cost:** $2.49 for 9,366 calls. Median latency: Gemini 0.8–1.1 s, Luna 0.65 s, Jev 0.4 s.
+
+**1. Checking "done" claims.** All 448 final "done" claims from G1-v2, G2, G4, g4-steps60 and g4-gap60, of which 135 were false (score < 1).
+- **Inputs:** the task, Holo's last 8 actions, the first and final screenshots, and in one variant Holo's final report.
+- **Thresholds:** set on half the tasks, so that at most 10% of true claims are rejected, then applied to the other half, both ways.
+
+| Model | AUROC (95% CI, task bootstrap) | False claims caught (held out) | True claims rejected | Of the 30 false claims Opus verify accepted in G4's verify + stall arms (15 in verify alone) |
+|---|---|---|---|---|
+| Gemini, no report | 0.81 [0.73, 0.88] | 70/135 | 31/313 | 14 caught (7/79 true rejected) |
+| Gemini, with report | 0.82 [0.75, 0.88] | 68/135 | 30/313 | 13 caught (8/79) |
+| Luna, with report | 0.81 [0.73, 0.88] | 65/135 | 29/313 | 15 caught (8/79) |
+| Luna, no report | 0.75 [0.67, 0.84] | 47/135 | 32/313 | 10 caught (10/79) |
+| Jev, no report | 0.78 [0.68, 0.86] | 74/135 | 30/313 | 15 caught (7/79) |
+
+- **About half the false claims are caught,** for roughly 10% of true claims rejected. That includes about half of the ones Opus verify let through, at about 1/50 of a verify call's price.
+- **Holo's report doesn't sway Gemini; Luna leans on it.** Luna's probabilities are also coarse (often exactly 0 or 1).
+- **The Opus column covers only claims Opus accepted.** A claim Opus rejected was never scored, so Opus's own false-alarm rate is unknown.
+
+**2. A per-step monitor: does it warn early about attempts that will fail?**
+- **Data:** G4 base arm (Holo alone), 114 attempts (72 failing), 2,226 steps.
+- **Inputs:** the task, the last 8 actions, Holo's reasoning, and the screenshots before and after each action.
+- **Questions:** did the action work, is the agent stuck, is it on track, how far along is it.
+- **Limits applied:** live flag limits, i.e. a cooldown of 4 steps and at most 3 flags.
+
+| Trigger | Failing attempts flagged by step 10 / 15 | Passing attempts flagged by step 10 / ever | Flags per attempt |
+|---|---|---|---|
+| Current stall checks | 17% / 83% | 10% / 43% | 0.96 |
+| Fixed step 12 ("still running") | 0% / 82% | 0% / 48% | 0.69 |
+| Fixed step 10 | 88% / 88% | 57% / 57% | 0.76 |
+| Random, 5% per step | 38% / 49% | 34% / 45% | 0.84 |
+| Gemini "not on track" ≥ 0.49 | 74% / 83% | 40% / 40% | 1.69 |
+
+- **Weak discrimination:**
+  - Among attempts still running, "not on track" predicts failure with AUROC 0.63 / 0.58 / 0.58 at steps 5 / 10 / 15 for Gemini, and 0.66 / 0.61 / 0.64 for Luna.
+  - "Stuck" and "action had no effect" are near chance for all three models, and Jev is near chance on everything.
+- **Most of the signal is elapsed time:**
+  - Failing attempts run to the cap (median 30 steps, vs 12 for passing ones).
+  - So "Holo is still going at step ~12" flags almost the same attempts as our stall checks, which mostly fire at step 15.
+- **What Gemini adds is earlier flags at a similar false-alarm rate,** not better targeting. On 42 passing attempts that difference is within noise. The thresholds here were picked in-sample.
+- **Earlier flags cost more:** 1.69 flags per attempt vs 0.96. If each flag meant Opus acting for about 3 steps, that is roughly 10¢ vs 4¢ per attempt.
+- **No clear winner on the done check:** the AUROC intervals all overlap. Jev catches the most at this threshold and is the cheapest. Luna's thresholds swing between halves of the data (0.27/0.13; 0.04/0.01 without the report), so a live Luna threshold would be fragile.
+
+**What we learned:**
+- **The done check works as a cheap gate.** The step monitor isn't worth wiring in yet.
+- **Detection alone hasn't paid off:** when Opus rejected a claim in G4, Holo rarely recovered.
+- **So a gate is only useful paired with a stronger response,** such as Opus taking over to finish the task.
+
+### Live: done gate + Opus takeover (`g4-gate60`, 21 gap tasks × 2, 60 steps)
+
+Arm `plan_stall_gate`, which is `plan_stall` plus a gate on every "done" claim, paired by (task, repeat) with `g4-gap60` (same tasks, seed key `g4`). Runner arguments are in AGENTS.md; `scripts/gate_report.py` gives the numbers below.
+- **The gate:** Gemini Decision 1 via OpenRouter, sent the same inputs as the offline "no report" variant. A test replays logged claims through the router and checks the request is byte-identical. It rejects when P(complete) < 0.50.
+  - That threshold was fit on the 337 pilot claims from tasks *outside* the gap set (at most 10% of true claims rejected) and frozen before the run.
+  - `infeasible` claims aren't gated.
+- **The takeover:** a fresh Opus-alone agent, told another agent claims the task is done but a check doubts it, gets Holo's last actions and up to 10 steps within the 60-step budget. Holo never gets control back.
+
+| On the 21 gap tasks × 2 | Mean score | Passes (score ≥ 1) | Opus $ per attempt |
+|---|---|---|---|
+| plan_stall (`g4-gap60`) | 52.4% | 20/42 | $0.049 |
+| plan_stall_gate (`g4-gate60`) | 51.9% | 20/42 | $0.062 |
+
+- **No measurable effect.** Each run won 9 paired attempts the other lost (McNemar p = 1.0). The 95% CI on the difference is ±24 points (task bootstrap). The gate could change at most the 8 attempts it rejected, about 19 points, so this run is too noisy to see an effect of that size. The noise comes from Holo's sampling and a re-drawn Opus plan.
+- **What the gate saw:** 27 "done" claims (the other attempts ended with 13 caps and 2 `infeasible`). There were no errors, and it cost $0.007 in total.
+- **The rejection rate transferred:** 8 of 27 claims live, vs about 11 of 30 predicted from `g4-gap60`'s claims.
+- **Rejected 8, and Opus took over** (4.1 steps on average, max 8; $0.62 in all, about 8¢ each). 7 of the 8 passed:
+  - **2 real fixes:** body text underlined but still black (986fc832); duplicate charts stacked over a table (347ef137).
+  - **5 likely true claims rejected** (00fa164e r1, 9ec204e4 ×2, a53f80cd ×2). Evidence:
+    - In each, Holo had saved after its last edit; after that it only scrolled or clicked slide thumbnails.
+    - The screen the gate saw had no open dialog.
+    - Opus navigated, re-saved, made no content edits, and reported the task complete, in 2–5 steps each.
+  - **1 out of budget:** Holo claimed at step 59, leaving Opus 2 steps (415ef462), and it scored 0. The control passed this task.
+  - The claims can't be scored as Holo left them, because Opus acted before scoring. So "caught" is judged from what Opus did.
+- **Accepted 19; 9 of them were false.** Four of those got P ≥ 0.86. On this run's 19 accepted claims, raising the threshold wouldn't have helped: at 0.70 it would reject 1 more false claim and 5 more true ones.
+- **Against the pilot:** offline, the gate caught about half of all false claims. Here it caught 2, maybe 3, of about 11–12, while rejecting about 5 of about 15 true claims.
+- **It's a task-level blind spot, not drift.**
+  - The tasks whose false claims got through scored high in the pilot too: 841b50aa's false claims 0.88–0.93, f918266a's 0.92–0.94, 8979838c's 0.81–0.87.
+  - On these tasks, true and false claims get about the same P. The errors don't show on screen: file contents, values off-screen, a wrong cell.
+  - The gap tasks were picked because they're hard, so they have more of these errors than the pilot's full mix.
+- **Cost:** Opus $2.59 (plans, advice, takeovers), OpenRouter $0.007, GPU + AWS about $3. Attempts took 785 s on average, vs 665 s in `g4-gap60`.
+
+**What we learned:**
+- **The takeover works and is cheap.** Given control on a doubted claim, Opus either fixes it or confirms in a few steps, for about 8¢. It opened the source file to check when it needed to.
+- **The screenshot gate is the weak link on hard tasks.** The false claims it misses look done on screen, on the same tasks every run. On this set it also rejected about a third of the true claims.
+- **Two cheap next steps:**
+  - Skip the gate and hand every "done" claim to Opus to check and finish: about 27 × 8¢ ≈ $2 per 42 attempts, if Opus also opens files to check, as it did here.
+  - Reserve a few steps for a takeover, so a claim at step 59 still gets a real check.
+
 ### Costs so far
 
 | Run(s) | Opus | GPU + AWS |
@@ -157,6 +252,8 @@ On 21 tasks Opus beat the plan arm, a gap of 18 task-points from 36 failed plan 
 | G3 (+ smoke, + 10 always-solved tasks) | $10.73 | ~$1 |
 | G4 phase 1 | $7.22 | ~$15 |
 | G4 follow-ups | $2.41 | ~$12 |
+| Decision-model offline pilot (OpenRouter) | — | $2.49 |
+| Done gate + Opus takeover (`g4-gate60`) | $2.59 | ~$3, plus $0.007 OpenRouter |
 
 - **Per Holo attempt:** about $0.12–0.20, VM plus GPU share.
 - **Opus advisor calls:** about 1–3¢ each.
@@ -167,7 +264,7 @@ On 21 tasks Opus beat the plan arm, a gap of 18 task-points from 36 failed plan 
 1. **Fix Holo's tools and prompts**, then rerun on the dev set:
    - a modifier option on click and drag, for Ctrl/Shift multi-select;
    - a plan prompt that asks for few-action routes (Name Box, typing several cells at once, terminal commands);
-   - a completion check against false "done": a checklist in the plan, and/or plain rule-based checks such as "saved?" or "dialog closed?".
+   - a completion check against false "done": a checklist in the plan, plain rule-based checks such as "saved?" or "dialog closed?", or Opus checking and finishing every "done" claim. The screenshot-based Gemini Decision gate caught few of the false claims live (`g4-gate60`), though the Opus takeover behind it worked.
 
    When comparing edits that don't touch planning, hold the Opus plan fixed per task, so plan sampling doesn't add noise.
 2. **G5:** Holo alone vs the best arm (currently `plan_stall`, 60 steps) on the 100 held-out tasks.
@@ -183,7 +280,8 @@ On 21 tasks Opus beat the plan arm, a gap of 18 task-points from 36 failed plan 
 harness/
   holo_agent.py    Holo-3.1-9B agent: tool schema, prompt, coordinate repair, router hooks
   opus_agent.py    Opus 5.5 alone, Anthropic computer-use tool (G3 upper bound)
-  router.py        G4 arms: base, verify, plan, stall, random, plan_stall
+  router.py        G4 arms: base, verify, plan, stall, random, plan_stall, plan_stall_gate (done gate + Opus takeover)
+  decider.py       the done gate: one Gemini Decision 1 call per done claim via OpenRouter (shared with the offline pilot)
   uimate.py        UI-Mate-9B in its own agent (G1)
   runner.py        many VMs at once: queue, spot/on-demand slots, void and re-queue, resume, paired seeds
   llm.py           vLLM client with the shared output limits; aws_spot.py: spot launches without editing OSWorld
@@ -195,6 +293,8 @@ scripts/
   watch_run.sh     wait for a run to end, then stop the GPU and fetch results
   kill_all.py      emergency stop: every OSWorld instance plus the Modal GPU apps
   g4_report.py, summarize.py, signals.py   analysis; load_test.py, probe.py   serving checks
+  decider_offline.py   offline test of decision models (OpenRouter) as a router, on logged runs
+  gate_report.py   done gate + takeover run vs the same tasks without it, paired
 tasks/             frozen task lists (*.json) and the seeded scripts that built them (make_*.py)
 results/<run>/summary.jsonl   one line per attempt: task, arm, repeat, score, steps, end, timings, Opus usage
 tests/test_offline.py         offline tests (no VM, no network)

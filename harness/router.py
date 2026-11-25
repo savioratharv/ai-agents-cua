@@ -11,6 +11,12 @@ Arms (`ARMS`):
             At most MAX_ADVICE advice calls per 30 steps of budget, at least COOLDOWN steps apart; the
             step trigger fires at half the budget (STALL_STEP at 30).
   plan_stall - plan, plus stall advice (no verifier: it did not help in G4). The advisor also sees the plan.
+  plan_stall_gate - plan_stall, plus a done gate: when Holo claims done, a cheap decision model
+            (harness/decider.py, Gemini Decision 1) scores the screen. Below its threshold, Opus takes over
+            and acts (the Opus-alone agent, fresh, told another agent's claim is doubted) for at most
+            TAKEOVER_STEPS steps within the attempt's budget, and the attempt ends with Opus's finish or at that
+            cap. Holo never gets control back: in G4, rejections sent back to Holo as text rarely recovered.
+            `infeasible` claims are not gated (the offline pilot only scored done claims).
   random  - verify, plus advice at random steps with probability `p_random` per step, same cooldown and cap:
             the control for `stall`. Set p_random from stall's measured rate.
 
@@ -32,12 +38,14 @@ import anthropic
 import numpy as np
 from PIL import Image
 
+from harness.decider import history_line, recent_text
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_gate")
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
+TAKEOVER_STEPS = 10
 
 CONTEXT = ("A smaller model is operating an Ubuntu 22.04 desktop (GNOME) to complete a task. It sees screenshots and "
            "acts with clicks, typing, hotkeys and scrolling, with at most {max_steps} steps. You are its advisor: you only see "
@@ -61,6 +69,14 @@ Reply with at most four short sentences of concrete instructions. Describe UI el
 PLAN_PROMPT = CONTEXT + """
 
 Before it starts, write a short plan for this task: at most 8 numbered steps, naming the apps, menus, dialogs and keyboard shortcuts to use. Describe UI elements in words, never coordinates. If the task looks impossible in this environment, say so and tell it to call `infeasible`."""
+
+
+TAKEOVER_TASK = """{instruction}
+
+Note: another agent has been working on this task on this computer and says it has finished, but an automatic check of the screen doubts that. Its last actions were:
+{recent}
+
+Start from the current screen. Check whether the task is really complete, and if anything is missing or wrong, finish it. If the task is already complete, reply right away with a short report and no tool call."""
 
 
 def _png_block(png: bytes) -> dict:
@@ -125,9 +141,12 @@ def parse_verdict(text: str) -> tuple[bool, str]:
 
 class Router:
     def __init__(self, holo, advisor: Advisor | None, arm: str, seed: int = 0, p_random: float = 0.0,
-                 max_steps: int = 30):
+                 max_steps: int = 30, gate=None, make_opus=None):
+        """gate: harness.decider.DoneGate (or a stand-in); make_opus(max_steps) -> a fresh OpusAgent."""
         assert arm in ARMS, arm
+        assert (arm == "plan_stall_gate") == (gate is not None and make_opus is not None), "gate arm needs gate + make_opus"
         self.holo, self.advisor, self.arm, self.p_random = holo, advisor, arm, p_random
+        self.gate, self.make_opus = gate, make_opus
         self.rng = random.Random(seed)
         self.max_steps = max_steps
         self.max_advice = MAX_ADVICE * max(1, max_steps // 30)
@@ -148,8 +167,16 @@ class Router:
         self.still_run = 0
         self.last_advice_step = -10 ** 6
         self.plan = ""
+        self.first_png: bytes | None = None
+        self.gate_history: list[str] = []  # Holo's calls in the format the gate was calibrated on
+        self.takeover = None
+        self.takeover_left = 0
         self.stats = {"opus_calls": 0, "opus_usd": 0.0, "screens_sent": 0, "advice": 0, "verifies": 0,
                       "rejections": 0, "plan": 0, "triggers": []}
+        if self.gate is not None:
+            self.stats.update({"gate_p": None, "gate_thr": self.gate.threshold, "gate_usd": 0.0, "gate_error": None,
+                               "gate_screens": 0, "takeover_step": None, "takeover_steps": 0, "takeover_usd": 0.0,
+                               "takeover_end": None})
 
     def _recent(self, n: int = 8) -> str:
         return "\n".join(self.history[-n:]) or "(no actions yet)"
@@ -177,17 +204,56 @@ class Router:
             return f"it has used {self.stall_step} of its {self.max_steps} steps without finishing"
         return None
 
+    def _takeover_step(self, instruction: str, obs: dict) -> tuple[dict, list[str]]:
+        """One Opus step in control. Returns (Opus's parsed response, actions)."""
+        if self.takeover_left <= 0:  # cap reached on the previous step: end the attempt
+            return {"takeover": "cap"}, ["DONE"]
+        text = instruction
+        if not self.takeover.messages:
+            text = TAKEOVER_TASK.format(instruction=instruction, recent=self._recent())
+        before = self.takeover.usd
+        response, actions = self.takeover.predict(text, obs)
+        cost = self.takeover.usd - before
+        self.takeover_left -= 1
+        self.stats["opus_calls"] += 1
+        self.stats["opus_usd"] = round(self.stats["opus_usd"] + cost, 5)
+        self.stats["screens_sent"] += 1
+        self.stats["takeover_steps"] += 1
+        self.stats["takeover_usd"] = round(self.stats["takeover_usd"] + cost, 5)
+        if actions and actions[-1] in ("DONE", "FAIL"):
+            self.stats["takeover_end"] = actions[-1]
+        elif self.takeover_left <= 0:
+            self.stats["takeover_end"] = "cap"
+        out = json.loads(response) if response.startswith("{") else {"raw": response}
+        return out, actions
+
+    def _gate(self, instruction: str, png: bytes, n_before: int) -> bool:
+        """Check a done claim; True = hand over to Opus. Any gate error lets the claim stand."""
+        res = self.gate.check(instruction, recent_text(self.gate_history[:n_before]), self.first_png, png)
+        self.stats.update(gate_p=res["p"], gate_usd=round(self.stats["gate_usd"] + res["usd"], 6),
+                          gate_error=res["error"], gate_screens=self.stats["gate_screens"] + 2)
+        self.events.append({"gate": res["p"], "threshold": self.gate.threshold, "usd": res["usd"],
+                            "latency_s": res["latency_s"], "error": res["error"]})
+        return res["p"] is not None and res["p"] < self.gate.threshold
+
     def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
         self.events: list[dict] = []
         png = obs["screenshot"]
         task_text = f"Task: {instruction}"
+        if self.first_png is None:
+            self.first_png = png
 
-        if self.arm in ("plan", "plan_stall") and self.step == 0:
+        if self.takeover is not None:
+            self.step += 1
+            out, actions = self._takeover_step(instruction, obs)
+            return json.dumps({"takeover": out, "router": self.events}, ensure_ascii=False, default=str), actions
+
+        if self.arm in ("plan", "plan_stall", "plan_stall_gate") and self.step == 0:
             self.plan = self._opus("plan", PLAN_PROMPT.format(max_steps=self.max_steps), task_text, png)
             self.stats["plan"] += 1
             self.holo.task_suffix = f"\n\nA more capable assistant suggests this plan:\n{self.plan}"
 
-        if self.arm in ("stall", "random", "plan_stall") and self.step > 0:
+        if self.arm in ("stall", "random", "plan_stall", "plan_stall_gate") and self.step > 0:
             why = self._stall_signal(png) if self.arm != "random" else (
                 "a scheduled check-in" if self.rng.random() < self.p_random else None)
             if (why and self.stats["advice"] < self.max_advice and self.step - self.last_advice_step >= COOLDOWN):
@@ -203,10 +269,23 @@ class Router:
 
         self.step += 1
         response, actions = self.holo.predict(instruction, obs)
+        n_gate = len(self.gate_history)
         for c in getattr(self.holo, "last_parsed", []):
             args = {k: v for k, v in (c.get("args") or {}).items()}
             self.history.append(f"step {self.step}: {c.get('name')}({json.dumps(args, ensure_ascii=False)[:200]})"
                                 if "args" in c else f"step {self.step}: invalid call {c.get('name')}")
+            self.gate_history.append(history_line(self.step, c))
+
+        takeover = None
+        if self.gate is not None and actions and actions[-1] == "DONE" and self.holo.finish_call:
+            # Same input as the offline pilot: the screen Holo judged from and its actions before this turn.
+            if len(actions) > 1:
+                self.stats["unverified_claims"] = self.stats.get("unverified_claims", 0) + 1
+            elif self._gate(instruction, png, n_gate):
+                self.takeover = self.make_opus(min(TAKEOVER_STEPS, self.max_steps - self.step + 1))
+                self.takeover_left = min(TAKEOVER_STEPS, self.max_steps - self.step + 1)
+                self.stats["takeover_step"] = self.step
+                takeover, actions = self._takeover_step(instruction, obs)
 
         if (self.verify and actions and actions[-1] in ("DONE", "FAIL") and self.holo.finish_call
                 and self.stats["rejections"] < MAX_REJECTIONS):
@@ -228,4 +307,6 @@ class Router:
                     actions = ["WAIT"]
         out = json.loads(response) if response.startswith("{") else {"raw": response}
         out["router"] = self.events
-        return json.dumps(out, ensure_ascii=False), actions
+        if takeover is not None:
+            out["takeover"] = takeover
+        return json.dumps(out, ensure_ascii=False, default=str), actions

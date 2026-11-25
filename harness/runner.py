@@ -154,8 +154,15 @@ class Runner:
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
+            gate = make_opus = None
+            if arm == "plan_stall_gate":
+                from harness.decider import DoneGate, api_key
+                from harness.opus_agent import OpusAgent
+                gate = DoneGate(api_key())
+                # The takeover is the Opus-alone agent (G3's settings: model-default effort).
+                make_opus = lambda n: OpusAgent(make_opus_client(), calls, effort=self.args.effort, max_steps=n)  # noqa: E731
             return Router(holo, advisor, arm, seed=seed, p_random=self.args.p_random,
-                          max_steps=self.args.max_steps)
+                          max_steps=self.args.max_steps, gate=gate, make_opus=make_opus)
         if kind == "stub":
             from harness.offline import StubAgent
             return StubAgent()
@@ -349,6 +356,9 @@ class Runner:
         (self.out / "run.json").write_text(json.dumps({**vars(self.args), "attempts": len(attempts),
                                                        "todo": len(todo), "started": time.time()}, indent=1))
         log.info("%d attempts (%d to do) on %d slots", len(attempts), len(todo), len(slots))
+        if todo and "plan_stall_gate" in (self.args.arms or []) and self.args.env == "aws":
+            from harness.decider import api_key, check_key
+            log.info("OpenRouter key OK for the done gate (limit remaining: %s)", check_key(api_key()))
         if todo and self.args.agent in ("holo", "uimate", "router"):
             wait_for_model(self.args.base_url or os.environ["VLLM_BASE_URL"], os.environ["VLLM_API_KEY"])
         threads = []

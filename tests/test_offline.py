@@ -249,3 +249,169 @@ def test_runner_arms_and_paired_seeds(tmp_path):
     assert sorted(a.tag for a in atts) == ["base-r1", "base-r2", "verify-r1", "verify-r2"]
     a, b = (x for x in atts if x.repeat == 1)
     assert seed_of("g4", a) == seed_of("g4", b)
+
+
+# -- done gate + Opus takeover (arm plan_stall_gate) ----------------------------------------------
+class FakeGate:
+    threshold = 0.5
+
+    def __init__(self, ps):
+        self.ps, self.seen = list(ps), []
+
+    def check(self, instruction, recent, first_png, final_png):
+        self.seen.append((instruction, recent, first_png, final_png))
+        p = self.ps.pop(0)
+        return {"p": p, "usd": 0.0003 if p is not None else 0.0, "latency_s": 0.1,
+                "error": None if p is not None else "HTTP 503"}
+
+
+class FakeOpus:
+    def __init__(self, script):
+        self.script, self.messages, self.texts, self.usd = list(script), [], [], 0.0
+
+    def predict(self, text, obs):
+        self.texts.append(text)
+        self.messages.append(text)
+        self.usd += 0.02
+        return json.dumps({"stop": "tool_use", "text": "", "calls": []}), [self.script.pop(0)]
+
+
+def _gate_router(holo_responses, ps, opus_script, max_steps=30, replies=None):
+    from harness.router import Router
+    holo = HoloAgent(FakeClient(holo_responses), CallLog())
+    adv = FakeAdvisor(replies or ["1. plan"] + [f"advice {i}" for i in range(20)])
+    gate, made = FakeGate(ps), []
+
+    def make_opus(n):
+        made.append((n, FakeOpus(opus_script)))
+        return made[-1][1]
+    return Router(holo, adv, "plan_stall_gate", max_steps=max_steps, gate=gate, make_opus=make_opus), holo, gate, made
+
+
+def test_gate_accepts_claim_and_sees_what_the_pilot_saw():
+    responses = [_resp(tool_calls=[_call(1, "click", element="File menu", x=10, y=10)]),
+                 _resp(tool_calls=[_call(2, "answer", content="saved it")])]
+    r, holo, gate, made = _gate_router(responses, [0.9], [])
+    first, second = png("start"), png("end")
+    r.predict("T", {"screenshot": first})
+    _, actions = r.predict("T", {"screenshot": second})
+    assert actions == ["DONE"] and not made and r.stats["gate_p"] == 0.9 and r.stats["takeover_step"] is None
+    instr, recent, f, final = gate.seen[0]
+    # the claim's own answer call (Holo's report) is not shown; the screens are step 0 and the one Holo judged from
+    assert recent == 'step 1: click({"element": "File menu", "x": 10, "y": 10})' and "saved it" not in recent
+    assert f == first and final == second
+
+
+def test_gate_rejection_hands_the_attempt_to_opus():
+    responses = [_resp(tool_calls=[_call(1, "click", element="b", x=10, y=10)]),
+                 _resp(tool_calls=[_call(2, "answer", content="done")])]
+    r, holo, gate, made = _gate_router(responses, [0.2], ["import pyautogui; pyautogui.click(1, 1)", "DONE"])
+    r.predict("Do T", {"screenshot": png("a")})
+    _, actions = r.predict("Do T", {"screenshot": png("b")})
+    assert actions == ["import pyautogui; pyautogui.click(1, 1)"]  # Opus acts in the claim's own step
+    n_holo = len(holo.client.requests)
+    out, actions = r.predict("Do T", {"screenshot": png("c")})
+    assert actions == ["DONE"] and len(holo.client.requests) == n_holo  # Holo is never called again
+    opus = made[0][1]
+    assert made[0][0] == 10 and opus.texts[0].startswith("Do T\n\nNote: another agent") and "click(" in opus.texts[0]
+    assert opus.texts[1] == "Do T" and json.loads(out)["takeover"]["stop"] == "tool_use"
+    s = r.stats
+    assert (s["takeover_step"], s["takeover_steps"], s["takeover_end"]) == (2, 2, "DONE")
+    assert s["opus_calls"] == 1 + 2 and abs(s["takeover_usd"] - 0.04) < 1e-9  # plan + 2 takeover steps
+
+
+def test_takeover_cap_respects_the_step_budget():
+    n = 8
+    responses = [_resp(tool_calls=[_call(i, "wait")]) for i in range(n - 1)] + [_resp(tool_calls=[_call(n, "answer", content="x")])]
+    r, _, _, made = _gate_router(responses, [0.0], ["WAIT"] * 20, max_steps=12)
+    for i in range(n):
+        r.predict("T", {"screenshot": png(str(i))})
+    assert made[0][0] == 12 - n + 1 == 5  # this step plus the 4 the runner has left
+    for _ in range(4):
+        _, actions = r.predict("T", {"screenshot": png("x")})
+    assert r.stats["takeover_steps"] == 5 and r.stats["takeover_end"] == "cap"
+    assert r.predict("T", {"screenshot": png("y")})[1] == ["DONE"]  # past the cap: end, never back to Holo
+
+
+def test_takeover_cap_is_ten_steps_with_budget_left():
+    r, _, _, made = _gate_router([_resp(tool_calls=[_call(1, "answer", content="x")])], [0.1], ["WAIT"] * 20, max_steps=60)
+    r.predict("T", {"screenshot": png("a")})
+    for _ in range(9):
+        r.predict("T", {"screenshot": png("b")})
+    assert made[0][0] == 10 and r.stats["takeover_steps"] == 10 and r.stats["takeover_end"] == "cap"
+    assert r.predict("T", {"screenshot": png("c")})[1] == ["DONE"] and r.stats["takeover_steps"] == 10
+
+
+def test_gate_error_lets_the_claim_stand():
+    r, _, _, made = _gate_router([_resp(tool_calls=[_call(1, "answer", content="x")])], [None], [])
+    assert r.predict("T", {"screenshot": png("a")})[1] == ["DONE"] and not made
+    assert r.stats["gate_error"] == "HTTP 503"
+
+
+def test_infeasible_is_not_gated():
+    r, _, gate, made = _gate_router([_resp(tool_calls=[_call(1, "infeasible", reason="no")])], [0.0], [])
+    assert r.predict("T", {"screenshot": png("a")})[1] == ["FAIL"] and not gate.seen and not made
+
+
+def test_live_gate_request_matches_the_offline_pilot():
+    """Replay logged g4-gap60 claims through the router: the gate's request must equal the pilot's."""
+    import pytest
+    run = ROOT / "results" / "g4-gap60"
+    if not run.exists():
+        pytest.skip("logged runs are local only")
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import decider_offline as D
+    from harness.decider import done_state, done_text, encode_png
+    from harness.router import Router
+
+    class ReplayHolo:
+        parse_failures = 0
+
+        def __init__(self, steps):
+            self.steps, self.k, self.task_suffix, self.note, self.finish_call = steps, 0, "", "", None
+
+        def reset(self, *_a, **_k):
+            pass
+
+        def predict(self, instruction, obs):
+            s = self.steps[self.k]
+            self.k += 1
+            self.last_parsed = s["calls"]
+            self.finish_call = ("id", "answer", {}) if s["actions"][-1] == "DONE" else None
+            return json.dumps({"calls": s["calls"]}), s["actions"]
+
+    checked = 0
+    for d, r in D.attempts(["g4-gap60"]):
+        steps = D.load_steps(d)
+        build = D.done_request(d, r, claim=False)
+        if build is None:
+            continue
+        gate = FakeGate([0.9])
+        router = Router(ReplayHolo(steps), FakeAdvisor(["plan"] + ["advice"] * 40), "plan_stall_gate",
+                        max_steps=60, gate=gate, make_opus=lambda n: None)
+        router.predict(D.instruction(r["domain"], r["task"]), {"screenshot": (d / "step_0.png").read_bytes()})
+        for s in steps[1:]:
+            router.predict(D.instruction(r["domain"], r["task"]), {"screenshot": s["before"].read_bytes()})
+        instr, recent, first, final = gate.seen[0]
+        live = done_state(done_text(instr, recent), encode_png(first), encode_png(final))
+        assert live == build()[0], d
+        checked += 1
+        if checked == 5:
+            break
+    assert checked == 5
+
+
+def test_runner_fake_env_gate_takeover(tmp_path, monkeypatch):
+    from harness.runner import Runner, build_parser
+    args = build_parser().parse_args([
+        "--agent", "router", "--arms", "plan_stall_gate", "--run", "g", "--out", str(tmp_path), "--task-limit", "1",
+        "--env", "fake", "--pause", "0", "--wait-after-reset", "0", "--settle", "0", "--stagger", "0", "--max-steps", "60"])
+    monkeypatch.setattr("harness.runner.wait_for_model", lambda *a, **k: None)
+    monkeypatch.setenv("VLLM_BASE_URL", "http://unused")
+    monkeypatch.setenv("VLLM_API_KEY", "unused")
+    monkeypatch.setattr(Runner, "make_agent", lambda self, calls, seed, arm: _gate_router(
+        [_resp(tool_calls=[_call(1, "answer", content="x")])], [0.1], ["WAIT", "WAIT", "DONE"])[0])
+    Runner(args).run()
+    row = json.loads((tmp_path / "g" / "summary.jsonl").read_text())
+    assert row["status"] == "done" and row["end"] == "DONE" and row["steps"] == 3 and row["score"] == 1.0
+    assert row["router"]["takeover_end"] == "DONE" and row["router"]["takeover_steps"] == 3
