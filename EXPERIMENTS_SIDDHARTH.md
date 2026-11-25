@@ -734,3 +734,27 @@ the laptop disk limit; only newly downloaded screenshot copies were removed
 successfully fetched. No benchmark/GPU restart occurred. AWS API verified zero
 active run-tagged workers; controller shutdown command returned successfully
 after retrieval. Raw trajectories remain gitignored; summary rows committed.
+
+
+### Prepared local-inspection pilot and collaborator review (2026-11-25)
+
+Not launched. See ROUTING_INSPECT_PILOT_PROTOCOL.md: eight G4-gap tasks,
+three new arms, one repeat each; historical plan_stall reused without paid rerun.
+The new arms isolate guarded metadata, local inspection, and pooled recovery.
+Executed Opus actions remain in Holo history. Compact fetching avoids screenshots;
+evaluator-error rows retain paid router accounting.
+
+Validation: 50 offline tests passed; two existing tests requiring absent local
+OSWorld task configurations were excluded. An initial broader invocation hit
+that known missing-file failure. Full controller validation remains required.
+No new model calls, VMs or GPU deployment were started.
+
+Reviewed both collaborator branches at ed1c46d (same commit). Recomputed their
+summary totals: plan_stall 20/42 for $2.05170 Opus; completion gate plus takeover
+20/42 for $2.59086 Opus, plus gate fees. COLLABORATOR_ROUTING_REVIEW.md records
+their trace findings, limitations and useful principles. The current pilot does
+not yet address all false MET/completion blind spots.
+
+Estimate: $5–8 total, with proposed reservations API $6 / Modal $3 / AWS $1.
+No claim of a provider hard spending cap; the $4 API stop is reactive and requires
+in-flight margin. Launch authorization and current budget reconciliation pending.

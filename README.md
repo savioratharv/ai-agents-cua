@@ -43,6 +43,14 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
+### Current routing work on this branch
+
+Prepared, not yet run: [three-arm local-inspection pilot](ROUTING_INSPECT_PILOT_PROTOCOL.md)
+on eight existing development tasks, reusing historical plan_stall results.
+[Collaborator review](COLLABORATOR_ROUTING_REVIEW.md) records Atharv's latest
+completion-gate/takeover findings and which principles this experiment reuses.
+Implementation is not evidence of improved accuracy or cost.
+
 ### Larger Holo-checkpoint test: partial result (2026-11-25)
 
 `holo-checkpoint-g4-v1` planned 57 tasks × two repeats, but stopped on two

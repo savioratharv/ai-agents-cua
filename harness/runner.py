@@ -236,6 +236,9 @@ class Runner:
             raise StageError("env", InterruptedError("run stopped"))
         t_steps = time.time()
         time.sleep(self.args.settle)
+        # Evaluation can fail after paid execution; retain its accounting in the error row.
+        if hasattr(agent, "stats"):
+            info_out["router"] = dict(agent.stats)
         try:
             score = env.evaluate()
         except BaseException as error:
@@ -311,7 +314,8 @@ class Runner:
                     status = f"{error.stage}_error"
                     self.record(a, {"task": a.task, "domain": a.domain, "repeat": a.repeat, "agent": self.args.agent,
                                     "run": self.args.run, "arm": a.arm, "score": None, "steps": info.get("steps", 0),
-                                    "status": status, "error": str(error)[:500], "slot": slot})
+                                    "status": status, "error": str(error)[:500], "slot": slot,
+                                    **({"router": info["router"]} if "router" in info else {})})
                     with self.lock:
                         self.counts[status] += 1
                     log.error("slot %d %s r%d %s: %s", slot, a.task[:8], a.repeat, status, str(error)[:300])

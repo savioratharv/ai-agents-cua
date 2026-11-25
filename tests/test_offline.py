@@ -590,3 +590,158 @@ def test_failed_paid_planning_preserves_cost_and_raw_reply(tmp_path, monkeypatch
     saved = json.loads(next((tmp_path / 'out').rglob('agent_error.json')).read_text())
     assert saved['calls'][0]['cost_usd'] == 0.02
     assert saved['plan'] == 'malformed paid plan'
+
+
+def _handback(status='RECOVERED'):
+    return json.dumps(dict(handoff=True, status=status, state='Dialog closed',
+                           evidence='Normal application menus visible', next_step='Select the next cell'))
+
+
+def test_guarded_missing_metadata_never_buys_repair_but_real_failure_does():
+    r, h, a = _router('holo_guarded', [
+        _resp(tool_calls=[_call(1, 'wait')]), _resp(tool_calls=[_call(2, 'wait')]),
+        _resp(tool_calls=[_call(3, 'wait', progress=_progress('NOT_MET'))])],
+        ['plan', '{"handoff":true,"state":"Nothing is broken"}'])
+    r._stall_signal = lambda _: None
+    for _ in range(2):
+        r.predict('Task', {'screenshot': png('a')})
+    assert r.stats['holo_missing'] == 2 and r.stats['holo_uncertain'] == 0
+    assert r.stats['opus_calls'] == 1 and r.stats['takeovers'] == 0
+    r.predict('Task', {'screenshot': png('wrong')})
+    assert r.stats['takeovers'] == 1 and r.stats['opus_calls'] == 2
+
+
+def test_inspect_executes_local_correction_before_persistent_failure_repair():
+    r, h, a = _router('holo_inspect', [
+        _resp(tool_calls=[_call(1, 'hotkey', keys=['esc'], progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(2, 'type', text='must not execute', progress=_progress('NOT_MET'))])],
+        ['plan', '{"name":"hotkey","args":{"keys":["enter"]}}'])
+    r._stall_signal = lambda _: None
+    first = r.predict('Task', {'screenshot': png('wrong')})[1]
+    assert "'esc'" in first[0] and r.stats['takeovers'] == 0
+    second = r.predict('Task', {'screenshot': png('still wrong')})[1]
+    assert "'enter'" in second[0] and r.stats['repair_calls'] == 1
+    assert not any('must not execute' in x for x in second)
+    assert len(r.history) == 2 and 'esc' in r.history[0] and 'enter' in r.history[1]
+    assert 'one local correction' in json.dumps(h.messages)
+
+
+def test_inspect_resolved_report_avoids_repair_and_reset_clears_state():
+    r, h, a = _router('holo_inspect', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('UNCERTAIN'))]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_progress('MET'))])], ['plan'])
+    r._stall_signal = lambda _: None
+    r.predict('Task', {'screenshot': png('hidden')})
+    assert r.inspection_pending
+    r.predict('Task', {'screenshot': png('shown')})
+    assert r.inspection_pending is None and r.stats['opus_calls'] == 1
+    r.inspection_pending = {'key': ('report', 'x')}
+    r.repair_calls = 5
+    r.reset()
+    assert r.inspection_pending is None and r.repair_calls == 0
+
+
+def test_inspect_missing_report_is_not_persistent_failure_evidence():
+    r, h, a = _router('holo_inspect', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(2, 'wait')]), _resp(tool_calls=[_call(3, 'wait')])], ['plan'])
+    r._stall_signal = lambda _: None
+    for _ in range(3):
+        r.predict('Task', {'screenshot': png('same')})
+    assert r.stats['opus_calls'] == 1 and r.stats['takeovers'] == 0
+    assert r.stats['holo_missing'] == 2
+
+
+def test_inspect_stall_requires_persistence_after_one_local_action():
+    r, h, a = _router('holo_inspect', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('ON_TRACK'))]),
+        _resp(tool_calls=[_call(2, 'hotkey', keys=['esc'], progress=_progress('ON_TRACK'))])],
+        ['plan', '{"name":"hotkey","args":{"keys":["enter"]}}'])
+    r._stall_signal = lambda _: 'screen unchanged'
+    r.predict('Task', {'screenshot': png('a')})
+    r.predict('Task', {'screenshot': png('a')})
+    assert r.stats['takeovers'] == 0 and r.inspection_pending
+    r.predict('Task', {'screenshot': png('a')})
+    assert r.stats['takeovers'] == 1 and r.stats['repair_calls'] == 1
+
+
+def test_inspect_pooled_budget_reserves_assessment_and_preserves_history():
+    repair = '{"name":"hotkey","args":{"keys":["esc"]}}'
+    r, h, a = _router('holo_inspect', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(3, 'wait', progress=_progress('ON_TRACK'))]),
+        _resp(tool_calls=[_call(4, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(5, 'wait', progress=_progress('NOT_MET'))])],
+        ['plan'] + [repair] * 5 + [_handback()])
+    r._stall_signal = lambda _: None
+    r.predict('Task', {'screenshot': png('start')})
+    for i in range(5):
+        r.predict('Task', {'screenshot': png(str(i))})
+    r.predict('Task', {'screenshot': png('fixed')})
+    assert r.stats['repair_calls'] == 6 and r.stats['repair_actions'] == 5
+    assert r.stats['handoffs'] == 1 and r.stats['opus_calls'] == 7
+    external = [c for m in h.messages for c in m.get('tool_calls', []) if c['id'].startswith('repair_')]
+    assert len(external) == 5
+    r.step += 4  # cooldown passes; exhausted pooled allowance must still hold
+    r.predict('Task', {'screenshot': png('new problem')})
+    r.predict('Task', {'screenshot': png('same new problem')})
+    assert r.stats['repair_calls'] == 6 and r.stats['takeovers'] == 1
+
+
+def test_inspect_late_repair_cannot_spend_without_continuation_margin():
+    r, h, a = _router('holo_inspect', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_progress('NOT_MET'))])], ['plan'], max_steps=2)
+    r._stall_signal = lambda _: None
+    r.predict('Task', {'screenshot': png('wrong')})
+    r.predict('Task', {'screenshot': png('wrong')})
+    assert r.stats['takeovers'] == 0 and r.stats['opus_calls'] == 1
+
+
+def test_inspect_final_call_rejects_action_and_records_unresolved_handback():
+    r, h, a = _router('holo_inspect', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('ON_TRACK'))])],
+        ['{"name":"type","args":{"text":"must not run"}}'])
+    r.step = 5
+    r.repair_left = 1
+    r.repair_calls = 5
+    r.handback_pending = True
+    r._stall_signal = lambda _: None
+    actions = r.predict('Task', {'screenshot': png('not fixed')})[1]
+    assert actions == ['WAIT'] and r.stats['repair_calls'] == 6
+    assert r.stats['repair_invalid'] == 1 and r.stats['repair_actions'] == 0
+    assert 'UNRESOLVED' in json.dumps(h.messages)
+
+
+def test_probe_inspection_preserves_legacy_three_call_burst():
+    repair = '{"name":"hotkey","args":{"keys":["esc"]}}'
+    r, h, a = _router('holo_probe', [
+        _resp(tool_calls=[_call(1, 'wait')]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(3, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(4, 'wait', progress=_progress('ON_TRACK'))])],
+        ['plan'] + [repair] * 3)
+    r._stall_signal = lambda _: None
+    r.predict('Task', {'screenshot': png('start')})
+    assert r.stats['holo_uncertain'] == 0
+    r.predict('Task', {'screenshot': png('wrong')})
+    assert r.stats['takeovers'] == 0 and r.inspection_pending
+    for _ in range(3):
+        r.predict('Task', {'screenshot': png('still wrong')})
+    r.predict('Task', {'screenshot': png('fixed')})
+    assert r.stats['repair_calls'] == 3 and r.stats['repair_actions'] == 3
+    assert r.stats['handoffs'] == 1 and r.repair_left == 0
+
+
+def test_inspect_report_does_not_erase_persistent_independent_stall():
+    r, h, a = _router('holo_inspect', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('ON_TRACK'))]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_progress('NOT_MET'))])],
+        ['plan', '{"name":"hotkey","args":{"keys":["esc"]}}'])
+    r._stall_signal = lambda _: 'screen unchanged'
+    r.predict('Task', {'screenshot': png('a')})
+    r.predict('Task', {'screenshot': png('a')})
+    assert r.inspection_pending['key'][0] == 'stall'
+    r.predict('Task', {'screenshot': png('a')})
+    assert r.stats['takeovers'] == 1 and r.stats['repair_calls'] == 1

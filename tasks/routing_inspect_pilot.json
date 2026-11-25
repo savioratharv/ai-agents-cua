@@ -1,0 +1,63 @@
+{
+  "rule": "Outcome-informed eight-task G4-gap development diagnostic: four historical plan_stall repeat-1 passes and four failures; three historical Holo repeat-1 passes and five failures. Fixed task IDs in generator; seed only determines serialization order. Not representative or held out. Excludes known b21acd93 evaluator failure. Runner may sort attempts independently.",
+  "selection_seed": 20261125,
+  "source": "tasks/g4_gap.json",
+  "tasks": [
+    {
+      "task": "415ef462-bed3-493a-ac36-ca8c6d23bf1b",
+      "domain": "multi_apps",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "0326d92d-d218-48a8-9ca1-981cd6d064c7",
+      "domain": "libreoffice_calc",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "9ec204e4-f0a3-42f8-8458-b772a6797cab",
+      "domain": "libreoffice_impress",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "04d9aeaf-7bed-4024-bedb-e10e6f00eb7f",
+      "domain": "libreoffice_calc",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "00fa164e-2612-4439-992e-157d019a8436",
+      "domain": "multi_apps",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "986fc832-6af2-417c-8845-9272b3a1528b",
+      "domain": "libreoffice_impress",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "adf5e2c3-64c7-4644-b7b6-d2f0167927e7",
+      "domain": "libreoffice_writer",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "347ef137-7eeb-4c80-a3bb-0951f26a8aff",
+      "domain": "libreoffice_calc",
+      "repeats": [
+        1
+      ]
+    }
+  ]
+}
