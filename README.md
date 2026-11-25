@@ -43,6 +43,19 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
+### Larger Holo-checkpoint test: partial result (2026-11-25)
+
+`holo-checkpoint-g4-v1` planned 57 tasks × two repeats, but stopped on two
+OSWorld evaluator errors on the same Writer task. Recovered **41 full passes
+out of 57 scored attempts**, plus two unscored evaluator errors; only **29
+distinct tasks have valid scores**. This is not a completed 57-task result.
+On the 25 scored attempts shared with historical 60-step `plan_stall`, our
+method passed **12 vs 11**, costing **$2.97574 vs $1.32454 API**. The earlier
+six-task API-cost advantage has not held on this partial comparison.
+Persisted whole-run API usage is at least $5.79432, including interrupted work;
+GPU-only cost roughly $2.95 separately. Sampled GPU utilization averaged 89.8%.
+See [recovery and comparison details](EXPERIMENTS_SIDDHARTH.md#57-task-run-interrupted-recovered-results-2026-11-25).
+
 ### Rubric-guided repair rerun (2026-11-25)
 
 `rubric-repair-v2` tested six development tasks from `tasks/takeover_smoke.json`

@@ -693,3 +693,44 @@ stops GPU/fetches results; controller cleanup schedules its shutdown three minut
 after completion/early stop, with the original 195-minute backstop retained until
 then. GPU utilization sampling runs every 30 seconds against the existing
 container, with local logs. Results pending; no performance claims yet.
+
+### 57-task run interrupted: recovered results (2026-11-25)
+
+`holo-checkpoint-g4-v1` stopped around 10:54 UTC when the independent watcher
+reached its two-error threshold. Both errors were OSWorld `Postconfig setup
+failed` on Writer task b21acd93, repeats 1 and 2. No automatic rerun.
+59 result rows were recovered: 57 valid scores across 29 distinct tasks, with
+41 full successes (71.9%), plus two evaluator errors. This is NOT the completed
+57-task / 114-attempt experiment. Remaining 55 attempts lack final result rows;
+seven have partial trajectories. Early stopping and task ordering limit inference.
+
+Matched scored-attempt historical comparisons:
+
+| Historical arm | Matched attempts | Our full passes | Baseline full passes | Our API USD | Baseline API USD |
+|---|---:|---:|---:|---:|---:|
+| plan_stall, 60 steps | 25 | 12 | 11 | 2.97574 | 1.32454 |
+| plan, 30 steps | 57 | 41 | 34 | 4.92854 | 1.41625 |
+| base, 30 steps | 57 | 41 | 14 | 4.92854 | 0 |
+
+On the comparable plan_stall subset, API per full success is $0.24798 versus
+$0.12041. This partial run does not reproduce the six-task cost-per-success
+advantage. Other comparisons have different step caps and all baselines are
+historical. Do not claim benchmark-wide superiority or parity with Opus.
+
+Persisted trajectories record $5.79432 across 194 Opus calls, including errored
+and interrupted attempts (deduplicating repeated action records by i=0).
+This is a lower bound on total billed API usage because the watchdog terminated
+in-flight work; $4.92854 is only the scored-attempt subtotal. Full-run dollars
+must not be substituted for subset costs in paired comparisons.
+
+Local GPU samples span 09:25:28–10:54:28 UTC: 179 samples, mean utilization
+89.8%. Rough GPU-only cost is $2.95 using deployment-to-stop timing, separate
+from API; CPU/RAM/storage and AWS billing are not reconciled here.
+
+Automatic local fetching failed after SSH connectivity was lost. The controller
+was briefly restarted by the user to recover data. A full screenshot fetch hit
+the laptop disk limit; only newly downloaded screenshot copies were removed
+(originals retained on controller), and compact JSON/JSONL results plus logs were
+successfully fetched. No benchmark/GPU restart occurred. AWS API verified zero
+active run-tagged workers; controller shutdown command returned successfully
+after retrieval. Raw trajectories remain gitignored; summary rows committed.
