@@ -758,3 +758,20 @@ not yet address all false MET/completion blind spots.
 Estimate: $5–8 total, with proposed reservations API $6 / Modal $3 / AWS $1.
 No claim of a provider hard spending cap; the $4 API stop is reactive and requires
 in-flight margin. Launch authorization and current budget reconciliation pending.
+
+
+### Authorized launch: routing-inspect-v1 (2026-11-25)
+
+User approved the 24-attempt pilot and budget allocation, baseline reuse and
+automatic resource shutdown, and explicitly requested no repeated approval
+questions for work within the project budget. This supersedes per-run approval
+for that authorized scope; existing project lifetime limits still apply.
+This pilot retains the $10 reservation (API6 / Modal3 / AWS1), $4 reactive API
+threshold, one L40S, eight t3.medium worker slots and independent cleanup.
+Full controller offline suite: 57 passed. Before launch, zero active OSWorld
+workers and no active experiment Modal app were verified. The existing
+controller was restarted; no duplicate controller was created.
+
+Code commit a2aab02 synced to controller. The exact command is in
+ROUTING_INSPECT_PILOT_PROTOCOL.md. Baseline is reused, not rerun.
+Results pending; no claim of improved performance.
