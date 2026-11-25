@@ -205,3 +205,19 @@ checkpoint tests with an explicit abstention state, calibrated event-triggered
 verification and bounded advice, evaluated at matched total costs. Need a direct
 comparison against fixed-interval checks and matched-call controls; cannot claim
 novelty or maintained performance from the initial eight attempts.
+
+Run `checkpoint-pilot-v1` launched at 2026-11-25 04:29 UTC from local commit
+`410f252`. Controller deadline: 05:14:25 UTC. Exact runner arguments:
+
+```
+--agent router --run checkpoint-pilot-v1 --tasks tasks/checkpoint_pilot.json
+--arms plan_stall checkpoint --shared-checkpoint-plan --seed-key checkpoint-pilot-v1
+--max-steps 60 --budget-usd 3 --ondemand 4 --spot 0 --stagger 3
+--max-consecutive-voids 2 --stop-grace 60
+```
+
+Environment: AWS_INSTANCE_TYPE=t3.medium, DEFAULT_TTL_MINUTES=45;
+Modal CUA_MODEL=holo CUA_GPU=L40S CUA_MAX_SEQS=8, one container maximum.
+The default half-hour model-readiness loop occurs before worker allocation.
+Local `scripts/watch_run.sh checkpoint-pilot-v1` is running, along with controller
+systemd watcher and independent deadline. Secret values are not recorded.
