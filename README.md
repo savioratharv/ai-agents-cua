@@ -41,6 +41,46 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
+### Siddharth checkpoint diagnostic (4 development tasks, 60 steps)
+
+`checkpoint-pilot-v1` (2026-11-25), branch `siddharth/checkpoint-routing`: two
+seeded Calc and two Writer tasks, one repeat, paired Holo seeds and one shared
+Opus checkpoint plan per task. Control uses `plan_stall`; treatment asks Opus to
+check screenshot-visible progress every ten steps and injects advice only on
+OFF_TRACK. This is a diagnostic, not a novelty or non-inferiority result.
+
+| Arm | Success | Total steps | Standalone-equivalent API cost |
+|---|---:|---:|---:|
+| plan_stall | 4/4 | 138 | $0.31546 |
+| checkpoint | 3/4 | 102 | $0.29553 |
+
+One paired loss and no wins for checkpoints (McNemar exact p=1.0; task-bootstrap
+95% interval for success difference [-75, 0] percentage points, unreliable at
+n=4). No matched base/Opus arms were run, so gap closed is not estimated. The
+control also received the checkpoint-style plan; historical plan_stall numbers
+are not directly comparable. Identical seeds do not make concurrent GPU/screen
+trajectories deterministic; actions diverged before the first intervention.
+
+The failed Writer attempt received five sensible-looking off-track diagnoses
+but could not reliably execute the font-size repair. Three other checkpoint
+attempts succeeded without corrective advice. Detection therefore did not imply
+recovery. API cost per success was about $0.099 vs $0.079 for plan_stall; the
+lower total step count is not evidence of cost-preserving performance.
+
+Logged physical API cost was $0.48297 (plans generated once and shared), plus a
+$0.000176 readiness probe. Standalone costs above charge the initial plan to
+each arm. One L40S ran for roughly 29 minutes: about $0.94 GPU-only at the listed
+$0.000542/second; CPU/memory, storage, build, network and AWS charges are separate
+and not yet reconciled to invoices. Four t3.medium slots; all eight attempts
+scored, no void/agent/evaluator errors. L40S utilization averaged 69.8% in one
+20.6-second sample with four workers (45.4 generated tokens/second); this is not
+a whole-run average or a comparison against other GPU types.
+
+Commands, safeguards, related work and limitations are in
+[EXPERIMENTS_SIDDHARTH.md](EXPERIMENTS_SIDDHARTH.md). Analyze with
+`python scripts/checkpoint_report.py results/checkpoint-pilot-v1`. Do not scale
+this fixed-interval version on the strength of this pilot.
+
 ### Headline: routing arms on the G4 dev set (57 tasks × 2 repeats, 30 steps)
 
 | Arm | What Opus does | Success | vs Holo alone (95% CI) | Wins / losses | Gap closed | Opus $ per attempt |

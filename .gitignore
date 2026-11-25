@@ -30,3 +30,7 @@ draft/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Downloaded task inputs and desktop metadata
+cache/
+.DS_Store

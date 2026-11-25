@@ -7,7 +7,7 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 os.chdir(ROOT)
-os.environ['MODAL_CONFIG_PATH']=str(ROOT/'aws'/'modal.toml')
+os.environ['MODAL_CONFIG_PATH']=str(Path.home()/'.modal.toml')
 run=sys.argv[1]
 # Stop the run first so it cannot allocate another worker during cleanup.
 subprocess.run(['tmux','kill-session','-t',run],check=False)

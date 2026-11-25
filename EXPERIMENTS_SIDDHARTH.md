@@ -221,3 +221,30 @@ Modal CUA_MODEL=holo CUA_GPU=L40S CUA_MAX_SEQS=8, one container maximum.
 The default half-hour model-readiness loop occurs before worker allocation.
 Local `scripts/watch_run.sh checkpoint-pilot-v1` is running, along with controller
 systemd watcher and independent deadline. Secret values are not recorded.
+
+
+### Completed result and operational findings
+
+Finished at 2026-11-25 04:58:14 UTC: eight scored attempts, no void, capacity,
+agent or evaluator errors. plan_stall 4/4, checkpoint 3/4. Checkpoint made eight
+checks, five OFF_TRACK interventions on the failed Writer task and three
+ON_TRACK checks; no UNKNOWN responses. Initial plans were shared. Logged API
+cost $0.48297 plus $0.000176 readiness; standalone-equivalent costs $0.31546
+(control) and $0.29553 (checkpoint). Total steps 138 vs 102. Failure reflects
+inability to execute repeated font-size repairs, not a failure to notice drift.
+See README for paired statistics and caveats. Research conclusion: do not scale
+this version; detecting an error does not establish that text advice can fix it.
+
+L40S deployment stopped by the controller watcher at 04:58 UTC, confirmed stopped
+with zero containers; the local watcher also confirmed stop and fetched 61 MB
+of results/logs. GPU-only runtime estimate about $0.94, not a complete invoice.
+
+Found and fixed a sync hazard: rsync deletion removed files under remote aws/
+that were not named in the sync list, including the initially placed Modal
+watchdog credential. The local watcher remained available. Before completion,
+restored controller Modal authentication in ~/.modal.toml (0600), outside the
+synced tree, verified it, and updated the remote stop script. Added receiver-side
+protection for aws/* and included the tracked example config. A temporary-tree
+rsync check verified config updates and preservation of support files. Added a
+fail-closed guard so `controller.py up` cannot create a duplicate when the saved
+controller is stopped/stopping. Generated task caches remain untracked/ignored.

@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CFG = json.loads((ROOT / "aws" / "config.json").read_text())
 STATE = ROOT / "aws" / "controller.json"
 AZ = CFG.get("availability_zone", "us-east-1d")
-SYNC = ["harness", "third_party", "tasks", "scripts", "modal_app", "tests", "aws/config.json"]
+SYNC = ["harness", "third_party", "tasks", "scripts", "modal_app", "tests", "aws/config.json", "aws/config.example.json"]
 USER_DATA = """#!/bin/bash
 set -eux
 apt-get update -y
@@ -81,6 +81,8 @@ def cmd_up(args) -> None:
     if STATE.exists():
         st = json.loads(STATE.read_text())
         res = client.describe_instances(InstanceIds=[st["id"]])["Reservations"]  # empty once a terminated one is purged
+        if res and res[0]["Instances"][0]["State"]["Name"] in ("stopped", "stopping"):
+            sys.exit(f"existing controller {st['id']} is stopped/stopping; restart that instance and refresh its public IP in aws/controller.json. Refusing to create a duplicate.")
         if res and res[0]["Instances"][0]["State"]["Name"] in ("pending", "running"):
             ssh(f"sudo shutdown -h +{minutes}", check=False)
             print(f"controller already up: {st['id']}; it now terminates itself in {args.hours:g} h")
@@ -120,7 +122,7 @@ def cmd_sync(_args) -> None:
     rsh = " ".join(shlex.quote(c) for c in ssh_cmd(ip)[:-1])
     subprocess.run(["rsync", "-az", "--delete-after", "--relative", "-e", rsh,
                     "--exclude", "__pycache__", "--exclude", ".git", "--exclude", "OSWorld/cache",
-                    "--exclude", "OSWorld/logs", *SYNC, f"ubuntu@{ip}:cua/"], cwd=ROOT, check=True)
+                    "--exclude", "OSWorld/logs", "--filter", "P /aws/*", *SYNC, f"ubuntu@{ip}:cua/"], cwd=ROOT, check=True)
     print("synced")
 
 
