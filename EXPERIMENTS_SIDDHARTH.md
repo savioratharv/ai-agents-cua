@@ -507,4 +507,3 @@ locally because OSWorld task files are absent, and were excluded from the passin
 run. No controller restart, GPU deployment or API call was made for this change.
 Before a paid run, validate the complete suite on the existing controller and
 estimate/authorize that run under AGENTS.md. Report API and GPU costs separately.
-
