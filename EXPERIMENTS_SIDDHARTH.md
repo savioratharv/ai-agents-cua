@@ -320,3 +320,16 @@ No changes to agent prompts or behavior were applied during the live experiment.
 Known next-run issue: an Opus checkpoint explanation compared normalized Holo
 coordinates with 1280x720 pixel bounds. Also, a cap-ended burst can hand control
 back while the UI remains broken; do not describe that as successful recovery.
+
+
+Final shutdown verified in AWS CloudShell: `CONTROLLER_STOPPED`, `ACTIVE []`
+(us-east-1). Existing controller retained stopped as t3.medium; its last public
+IP is stale and must be refreshed on restart. Remote saved results commit is
+`9fa7ef6`; this final shutdown note is saved locally afterward. Retained controller
+EBS and cached Modal volumes may still have storage charges; no compute remains.
+Worker lifetime records total 2.4081 instance-hours, approximately $0.10018 in
+base t3.medium compute at $0.0416/hour (AWS official pricing example:
+https://docs.aws.amazon.com/prescriptive-guidance/latest/optimize-costs-microsoft-workloads/right-size-selection.html).
+This excludes controller time, T3 CPU credits, disk/IP/network charges and is not
+an invoice. GPU-only deployment-to-stop bound is $0.94633; physical logged API
+is $1.58508. Do not report these partial components as a reconciled total bill.

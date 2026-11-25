@@ -86,7 +86,8 @@ sample averaged 80% GPU utilization (peak 100%); it is not a whole-run average.
 The run finished at 05:55:07 UTC, the independent watcher completed cleanup at
 05:55:12, and Modal reported stopped/zero containers. All 12 workers were verified
 terminated, their termination schedules removed, and no run-tagged worker disks
-remained. The controller shutdown is recorded in the experiment notes.
+remained. The controller was also verified stopped; AWS reported no running/pending
+instances in us-east-1. Retained controller disk and model-cache storage remain.
 
 Caveats: six development tasks, one repeat, adaptive method design after the first
 pilot, different seed/plan realization from that pilot, and nondeterministic
