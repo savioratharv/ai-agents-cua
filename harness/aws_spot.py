@@ -8,6 +8,7 @@ market it uses; the hook adds the spot request and run tags.
 
 from __future__ import annotations
 
+import os
 import threading
 
 import boto3
@@ -23,6 +24,13 @@ def set_market(kind: str) -> None:
 
 
 def _on_run_instances(params: dict, **_kwargs) -> None:
+    # OSWorld's initial allocation hard-codes t3.xlarge; apply the override to
+    # both allocation and reset without changing the pinned third-party code.
+    instance_type = os.environ.get("AWS_INSTANCE_TYPE")
+    if instance_type:
+        if instance_type not in ("t3.medium", "t3.large", "t3.xlarge"):
+            raise ValueError("AWS_INSTANCE_TYPE must be t3.medium, t3.large, or t3.xlarge")
+        params["InstanceType"] = instance_type
     kind = getattr(_local, "kind", "on-demand")
     tags = [{"Key": "project", "Value": "osworld"}, {"Key": "run", "Value": RUN_TAG["value"]},
             {"Key": "market", "Value": kind}]

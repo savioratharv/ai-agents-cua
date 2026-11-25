@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CFG = json.loads((ROOT / "aws" / "config.json").read_text())
 STATE = ROOT / "aws" / "controller.json"
 AZ = "us-east-1d"
-SYNC = ["harness", "third_party", "tasks", "scripts", "modal_app", "tests", "aws/config.json", "OSWorld"]
+SYNC = ["harness", "third_party", "tasks", "scripts", "modal_app", "tests", "aws/config.json"]
 USER_DATA = """#!/bin/bash
 set -eux
 apt-get update -y
@@ -115,7 +115,7 @@ def cmd_sync(_args) -> None:
     ip = state()["ip"]
     env = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line)
     remote_env = "".join(f"export {k}={shlex.quote(v.strip())}\n" for k, v in env.items()
-                         if k.startswith(("VLLM_", "OPUS_")) or k == "CMU_API_KEY")
+                         if k.startswith(("VLLM_", "OPUS_")) or k in ("CMU_API_KEY", "AWS_INSTANCE_TYPE"))
     subprocess.run(ssh_cmd(ip, "mkdir -p ~/cua/aws && umask 077 && cat > ~/cua/.env.sh"), input=remote_env.encode(), check=True)
     rsh = " ".join(shlex.quote(c) for c in ssh_cmd(ip)[:-1])
     subprocess.run(["rsync", "-az", "--delete-after", "--relative", "-e", rsh,
@@ -125,9 +125,15 @@ def cmd_sync(_args) -> None:
 
 
 def cmd_setup(_args) -> None:
-    ssh("cd ~/cua && export PATH=$HOME/.local/bin:$PATH && uv venv -q --python 3.12 .venv && "
-        "uv pip install -q --python .venv/bin/python torch==2.5.1+cpu torchvision==0.20.1+cpu --index-url https://download.pytorch.org/whl/cpu && "
-        "uv pip install -q --python .venv/bin/python -r OSWorld/requirements.txt openai anthropic boto3 pytest && "
+    # Keep the source and its large dependency environment on the controller.
+    # Refuse an unexpected existing revision instead of resetting someone else's checkout.
+    ssh("cd ~/cua && "
+        "(test -d OSWorld/.git || (git clone --filter=blob:none https://github.com/xlang-ai/OSWorld.git OSWorld && "
+        "git -C OSWorld checkout --detach 5123bfd)) && "
+        "test \"$(git -C OSWorld rev-parse HEAD)\" = \"$(git -C OSWorld rev-parse 5123bfd)\" && "
+        "python3 -m venv .venv && .venv/bin/pip -q install uv && "
+        ".venv/bin/uv pip install -q --python .venv/bin/python torch==2.5.1+cpu torchvision==0.20.1+cpu --index-url https://download.pytorch.org/whl/cpu && "
+        ".venv/bin/uv pip install -q --python .venv/bin/python -r OSWorld/requirements.txt openai anthropic boto3 pytest && "
         ".venv/bin/python -m pytest tests -q")
 
 

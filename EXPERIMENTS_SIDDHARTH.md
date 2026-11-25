@@ -80,3 +80,32 @@
 5. Record each actual run's commit, task manifest, arguments, costs and outcome
    here. Commit its summary.jsonl and code changes on this branch; retain private
    trajectories locally and exclude credentials/account configuration from git.
+
+## Controller setup follow-up
+
+The user launched an Ubuntu 24.04 AMD64 t3.large controller with a 60 GB root
+volume. SSH works with the user's existing key. Instance identity is saved only
+in gitignored `aws/controller.json`.
+
+- Transferred this branch to `/home/ubuntu/cua` using a git bundle.
+- Cloned OSWorld directly on the controller at `5123bfd`; local checkout is no
+  longer needed. Updated controller sync/setup to retain that arrangement and
+  reject an existing OSWorld checkout at an unexpected revision.
+- Installed CPU PyTorch, OSWorld requirements, the pinned model clients, Modal
+  and pytest on the controller. The original 16 offline tests passed.
+- Added an optional `AWS_INSTANCE_TYPE` override to our launch hook, restricted
+  to the three instance types allowed by Atharv's runner policy. OSWorld's initial
+  allocation hard-codes t3.xlarge, so setting its environment variable alone was
+  insufficient. Tests cover both markets, preserving defaults and rejecting an
+  unsupported size. No worker has been launched.
+- Local AWS credentials match the user's controller account. IAM role inspection
+  returns AccessDenied; permission setup needs an account administrator.
+- No gateway/Modal credentials have been copied to the controller, no model calls
+  made, and no GPU or worker instances launched. The user-launched controller is
+  running; its automatic shutdown has not been configured.
+- The checkpoint treatment remains unimplemented. Worker smoke test and paid
+  benchmark execution remain pending run-specific approval.
+
+Local cleanup: removed approximately 1.03 GiB of re-downloadable Homebrew cache
+archives at the user's request. Kept model weights, personal files and staged
+application updates. Subsequent setup/dependency work was performed on AWS.
