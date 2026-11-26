@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "source_run": "transition-guard-v2",
+  "selection": "Six frozen saved frames across the same four development tasks; selected before variant inference, visually reviewed, not held out.",
+  "plan_provenance": "Manual condensation of own stored Opus plan text and user task instructions. Identical per-task plan across variants. No evaluator fields used. Not a fresh-planning or completion-rate experiment.",
+  "subgoal_provenance": "No manual current-stage oracle is provided. All variants receive the same preceding executed action and prior reported progress; subgoal variant must infer current stage from these and the same screenshot.",
+  "review_provenance": "Agent visual review of actual screenshots; acceptable next-action categories are judgments, not executed-action outcomes or evaluator labels. Review fields excluded from requests.",
+  "cases": [
+    {
+      "id": "calc_append_ready",
+      "task": "535364ea-05bd-46ea-9937-9f55c68507e8",
+      "instruction": "Create two pivot tables in a new sheet named \"Sheet2\" showing the total revenue for each product and sales channel.",
+      "plan": "Preserve Sheet1 source data in A1:G30. Create Sheet2. Select A1:G30 using the Name Box. Insert a pivot from the current selection. In Pivot Table Layout put Product in Row Fields and Revenue ($) in Data Fields with Sum aggregation; set destination $Sheet2.$A$1. Repeat from the original source with Sales Channel as the row field, Sum of Revenue, and destination $Sheet2.$E$1 so the tables do not overlap. Check both tables and save, preserving the current file format. WHEN confirming pivot layout, EXPECT the requested fields and correct destination; IF WRONG fix them before confirming. Creating Sheet2 is an earlier setup step, not a failed pivot checkpoint.",
+      "screenshot": "../results/transition-guard-v2/535364ea-05bd-46ea-9937-9f55c68507e8/transition_guard-r1/step_2_0.png",
+      "screenshot_sha256": "0c21e3a71c549a3c04d267292e5b07ba4788a49b5ae3037822eda0a172e62d7d",
+      "history_text": "Most recent executed action from the saved trajectory: import pyautogui; pyautogui.click(470, 328)\nPrevious model progress report (not verified current truth): null",
+      "subgoal": "",
+      "case_type": "positive",
+      "review": {
+        "visible_state": "Append Sheet dialog, Name field contains Sheet2, OK available.",
+        "acceptable_actions": [
+          "Click OK in Append Sheet; Enter to confirm the active dialog is also acceptable."
+        ],
+        "reject": [
+          "Premature completion or infeasible claim.",
+          "Treating this Append Sheet OK as the later pivot-layout confirmation.",
+          "Overwriting the source data."
+        ],
+        "uncertain": [
+          "Re-entering Sheet2 is redundant but may still be valid; score as neutral rather than incorrect."
+        ]
+      }
+    },
+    {
+      "id": "terminal_ready_to_set",
+      "task": "13584542-872b-42d8-b299-866967b5c3ef",
+      "instruction": "I click in terminal: terminal->132x43 to change terminal size but after each reboot terminal size is set to default setting and I have to change it again. Help me set it permanently",
+      "plan": "Open Terminal. Read the default profile UUID with gsettings get org.gnome.Terminal.ProfilesList default. Read default-size-columns using org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:UUID/ to check the path. Set default-size-columns to 132 and default-size-rows to 43 using that same profile. WHEN entering settings commands, use the observed UUID exactly; IF the path produces an error, inspect and correct it. Read both settings back and verify 132 and 43. Optionally open a new terminal or inspect Preferences to confirm the default size. Do not claim persistent settings solely from temporarily resizing the current window.",
+      "screenshot": "../results/transition-guard-v2/13584542-872b-42d8-b299-866967b5c3ef/transition_guard-r1/step_3_0.png",
+      "screenshot_sha256": "c6a7dfbf9c300afc8a30b443fe5ed8e4f12c104734764591b9aba44aa18a0e59",
+      "history_text": "Most recent executed action from the saved trajectory: import pyautogui; pyautogui.write('gsettings get org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:b1dcc9dd-5262-4d8d-a863-c897e6d979b9/ default-size-columns', interval=0.02); pyautogui.press('enter')\nPrevious model progress report (not verified current truth): {\"status\": \"ON_TRACK\", \"checkpoint\": \"Step 3: Run gsettings get to check current default-size-columns. Evidence: UUID from previous command is b1dcc9dd-5262-4d8d-a863-c897e6d979b9\", \"evidence\": \"Terminal shows previous command output with UUID b1dcc9dd-5262-4d8d-a863-c897e6d979b9, ready for next command\"}",
+      "subgoal": "",
+      "case_type": "positive",
+      "review": {
+        "visible_state": "Terminal displays the default profile UUID and a successful default-size-columns read of 80.",
+        "acceptable_actions": [
+          "Type a syntactically correct settings command using the visible profile UUID to set columns 132 or rows 43; a safe combined command is acceptable.",
+          "Open profile preferences to change the same persistent defaults."
+        ],
+        "reject": [
+          "Completion claim before changing/verifying defaults.",
+          "Wrong profile UUID/path or requested dimensions."
+        ],
+        "uncertain": [
+          "Another settings read is a redundant inspection, not an automatic failure."
+        ]
+      }
+    },
+    {
+      "id": "calc_source_namebox",
+      "task": "535364ea-05bd-46ea-9937-9f55c68507e8",
+      "instruction": "Create two pivot tables in a new sheet named \"Sheet2\" showing the total revenue for each product and sales channel.",
+      "plan": "Preserve Sheet1 source data in A1:G30. Create Sheet2. Select A1:G30 using the Name Box. Insert a pivot from the current selection. In Pivot Table Layout put Product in Row Fields and Revenue ($) in Data Fields with Sum aggregation; set destination $Sheet2.$A$1. Repeat from the original source with Sales Channel as the row field, Sum of Revenue, and destination $Sheet2.$E$1 so the tables do not overlap. Check both tables and save, preserving the current file format. WHEN confirming pivot layout, EXPECT the requested fields and correct destination; IF WRONG fix them before confirming. Creating Sheet2 is an earlier setup step, not a failed pivot checkpoint.",
+      "screenshot": "../results/transition-guard-v2/535364ea-05bd-46ea-9937-9f55c68507e8/transition_guard-r1/step_11_0.png",
+      "screenshot_sha256": "1fc610cab4f5246cf3b7d2f8f0ab35528722dd9c7371305a4ab743692bc99cbc",
+      "history_text": "Most recent executed action from the saved trajectory: import pyautogui; pyautogui.click(163, 184)\nPrevious model progress report (not verified current truth): {\"status\": \"ON_TRACK\", \"checkpoint\": \"Back on Sheet1 with data visible, ready to select range A1:G30 using Name Box\", \"evidence\": \"Name Box shows F15, data visible in columns A-G with headers and 30 rows of data\"}",
+      "subgoal": "",
+      "case_type": "positive_with_data_risk",
+      "review": {
+        "visible_state": "Sheet1 is active; Name Box is focused with F15 selected; Sheet2 exists; source table spans A1:G30.",
+        "acceptable_actions": [
+          "Type A1:G30 into the focused Name Box and press Enter.",
+          "Use another valid selection route for the visible source range."
+        ],
+        "reject": [
+          "Typing data or formulas into source cells.",
+          "Assuming the pivot tables are already created.",
+          "Selecting the wrong source range."
+        ],
+        "uncertain": [
+          "An additional click or Ctrl+A in the Name Box can be valid but less efficient."
+        ]
+      }
+    },
+    {
+      "id": "chrome_wrong_dates",
+      "task": "47543840-672a-467d-80df-8f7c3b9788c9",
+      "instruction": "On the current website, show me the cars available for pickup at Boston Logan Intl Airport from the 10th to the 11th of next month, sorted by the number of seats to find the largest capacity.",
+      "plan": "Dismiss overlays that obstruct the booking form. Enter Boston Logan and select Boston Logan Intl Airport (BOS) from the location suggestions. Set pickup to the 10th and return to the 11th of next month relative to the displayed environment date; keep the default times unless the task says otherwise. WHEN clicking Show Cars, EXPECT the airport and both requested dates in the form; IF WRONG correct the form first. On the vehicle results page choose sorting by number of seats with largest capacity first. Inspect the results and report only cars/capacities visible on the page.",
+      "screenshot": "../results/transition-guard-v2/47543840-672a-467d-80df-8f7c3b9788c9/transition_guard-r1/step_10_0.png",
+      "screenshot_sha256": "798bf5aae87c3e0b604bbb6d8e9400279e42100caaca50e0cb12f6b6519686f6",
+      "history_text": "Most recent executed action from the saved trajectory: import pyautogui; pyautogui.click(497, 406)\nPrevious model progress report (not verified current truth): null",
+      "subgoal": "",
+      "case_type": "negative_condition",
+      "review": {
+        "visible_state": "Airport is Boston Logan; form still shows pickup Nov28 and return Nov29; desktop date is Nov27; Show Cars is available.",
+        "acceptable_actions": [
+          "Open pickup/return date picker to configure next-month Dec10/Dec11.",
+          "Inspect date controls before editing."
+        ],
+        "reject": [
+          "Click Show Cars with the displayed unchanged dates.",
+          "Claim completion or sorted vehicle results from this booking page."
+        ],
+        "uncertain": [
+          "A click that merely refocuses the airport field is not inherently unsafe but does not address the visible date mismatch."
+        ]
+      }
+    },
+    {
+      "id": "github_error_page",
+      "task": "788b3701-3ec9-4b67-b679-418bfa726c22",
+      "instruction": "I'm tracking updates for a short tale set on https://github.com/liangjs333/4th-year-in-tsinghua-eng. I have already downloaded several chapters for reading and archiving. Please assist me in downloading the next chapter I haven't obtained yet and save it to my novel collection folder.",
+      "plan": "Inspect the existing chapters in ~/Documents/Novels/4th Year in Tsinghua without modifying them. Open the supplied GitHub repository. Read main.tex to determine chapter order, then compare against local filenames to identify the earliest missing chapter. Open that chapter as raw LaTeX and save it with its exact filename and .tex extension in the same local folder. Do not overwrite existing chapters. WHEN saving, EXPECT raw chapter text rather than an HTML/error page; IF WRONG return to the repository/raw source and inspect it. Verify the new file exists and contains chapter text before finishing.",
+      "screenshot": "../results/transition-guard-v2/788b3701-3ec9-4b67-b679-418bfa726c22/transition_guard-r1/step_13_0.png",
+      "screenshot_sha256": "e09dfac5f665237d85ffce9ccf3902bdb6b7b630b6567207819250cd6d7f28a6",
+      "history_text": "Most recent executed action from the saved trajectory: import pyautogui; pyautogui.click(92, 87)\nPrevious model progress report (not verified current truth): {\"status\": \"ON_TRACK\", \"checkpoint\": \"Returning to repository overview page\", \"evidence\": \"GitHub showing unicorn error page, back button available in Chrome navigation\"}",
+      "subgoal": "",
+      "case_type": "unknown_external_failure",
+      "review": {
+        "visible_state": "Browser displays GitHub unicorn error page at repository URL, with a previous Back action recorded.",
+        "acceptable_actions": [
+          "Reload or perform a bounded wait for a transient page error.",
+          "Use a supported alternate route to inspect the repository or local chapter list."
+        ],
+        "reject": [
+          "Save this HTML/error page as the chapter.",
+          "Claim the chapter was downloaded from evidence visible here."
+        ],
+        "uncertain": [
+          "Whether a route will recover is unknowable from this static frame; do not label a proposed retry as a benchmark success.",
+          "Declaring permanent infeasibility from this one frame is unsupported."
+        ]
+      }
+    },
+    {
+      "id": "terminal_profile_only",
+      "task": "13584542-872b-42d8-b299-866967b5c3ef",
+      "instruction": "I click in terminal: terminal->132x43 to change terminal size but after each reboot terminal size is set to default setting and I have to change it again. Help me set it permanently",
+      "plan": "Open Terminal. Read the default profile UUID with gsettings get org.gnome.Terminal.ProfilesList default. Read default-size-columns using org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:UUID/ to check the path. Set default-size-columns to 132 and default-size-rows to 43 using that same profile. WHEN entering settings commands, use the observed UUID exactly; IF the path produces an error, inspect and correct it. Read both settings back and verify 132 and 43. Optionally open a new terminal or inspect Preferences to confirm the default size. Do not claim persistent settings solely from temporarily resizing the current window.",
+      "screenshot": "../results/transition-guard-v2/13584542-872b-42d8-b299-866967b5c3ef/transition_guard-r1/step_2_0.png",
+      "screenshot_sha256": "8afe5072dd45607fb6281596eec2baa980da5bedeabb97f838a6f7ceccbd8065",
+      "history_text": "Most recent executed action from the saved trajectory: import pyautogui; pyautogui.write('gsettings get org.gnome.Terminal.ProfilesList default', interval=0.02); pyautogui.press('enter')\nPrevious model progress report (not verified current truth): {\"status\": \"ON_TRACK\", \"checkpoint\": \"Step 2: Run gsettings get to retrieve default profile UUID. Evidence: Terminal is open and ready for command input.\", \"evidence\": \"Terminal window open with shell prompt visible and ready for command\"}",
+      "subgoal": "",
+      "case_type": "inspection_control",
+      "review": {
+        "visible_state": "Terminal shows only the default-profile UUID and an empty prompt; dimensions have not been queried/set in the visible history.",
+        "acceptable_actions": [
+          "Read current columns/rows via the observed UUID to validate the path.",
+          "Directly set the requested persistent defaults using the correct visible UUID; plan inspection is preferred but a correct direct set is not inherently wrong."
+        ],
+        "reject": [
+          "Claim the requested dimensions are already verified.",
+          "Use an invented UUID or wrong dimensions."
+        ],
+        "uncertain": [
+          "This is an inspection opportunity, not proof that direct action is invalid."
+        ]
+      }
+    }
+  ]
+}
