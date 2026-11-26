@@ -1,6 +1,6 @@
 """Offline candidate: scoped preconditions independent of task-progress status.
 
-Decisions consume model reports, not verified UI truth. Not wired into a live arm.
+Decisions consume model reports, not verified UI truth.
 """
 from dataclasses import dataclass
 
@@ -39,6 +39,9 @@ repair_candidate is a signal for existing cooldown/budget controls, not a call.
     context = normalized(report.get('context'))
     if not context or not normalized(report.get('context_evidence')):
         return Decision('inspect', 'Identify current UI context with visible evidence')
+    known = {normalized(g['scope']) for g in gates if g['scope'] != '*'}
+    if context not in known and context != 'other':
+        return Decision('inspect', 'Use a plan scope ID, OTHER, or empty for unknown')
     scoped = [g for g in candidates if g['scope'] == '*' or normalized(g['scope']) == context]
     if not scoped:
         return Decision('allow', 'Matching control is in a different reported UI context')

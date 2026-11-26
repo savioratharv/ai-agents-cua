@@ -15,7 +15,7 @@ def check(status='satisfied', gate='G2'):
 
 
 def test_append_sheet_ok_does_not_match_pivot_scope():
-    assert decide([PIVOT], [OK], report('Append Sheet', [])).action == 'allow'
+    assert decide([PIVOT], [OK], report('OTHER', [])).action == 'allow'
 
 
 def test_pivot_ok_still_requires_current_evidence():
@@ -46,9 +46,9 @@ def test_explicit_contradiction_is_required_for_repair_signal():
 def test_finish_is_universal_and_cannot_reuse_old_gate():
     finish = dict(id='FINISH', tool='answer', target_contains='', scope='*')
     call = dict(name='answer', args={'content': 'done'})
-    assert decide([finish], [call], report('Any app', [check()])).action == 'inspect'
-    assert decide([finish], [call], report('Any app', [check(gate='FINISH')])).action == 'allow'
+    assert decide([finish], [call], report('OTHER', [check()])).action == 'inspect'
+    assert decide([finish], [call], report('OTHER', [check(gate='FINISH')])).action == 'allow'
 
 
 def test_batched_actions_do_not_share_one_report():
-    assert decide([PIVOT], [OK, OK], report('Append Sheet', [])).action == 'inspect'
+    assert decide([PIVOT], [OK, OK], report('OTHER', [])).action == 'inspect'

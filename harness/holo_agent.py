@@ -122,6 +122,9 @@ class HoloAgent:
         self.turn = 0
         self.check_progress = False
         self.last_progress = None
+        self.precondition_tools = None
+        self.precondition_prompt = ""
+        self.last_preconditions = None
         self.parse_failures = 0
         # Router hooks (unused when Holo runs alone): text added to the task message before step 1, a note
         # shown with the next observation, and the id/args of a finishing call the router may reject.
@@ -219,7 +222,7 @@ class HoloAgent:
     # -- OSWorld agent interface ---------------------------------------------------------------
     def observe(self, instruction: str, obs: dict) -> None:
         if not self.messages:
-            self.messages = [{"role": "system", "content": SYSTEM_PROMPT + (PROGRESS_PROMPT if self.check_progress else "")},
+            self.messages = [{"role": "system", "content": SYSTEM_PROMPT + (PROGRESS_PROMPT if self.check_progress else "") + self.precondition_prompt},
                              {"role": "user", "content": instruction + self.task_suffix}]
         for call_id, result in self.pending_tool_results:
             self.messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
@@ -261,10 +264,11 @@ class HoloAgent:
     def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
         self.last_progress = None
         self.last_progress_raw = None
+        self.last_preconditions = None
         self.observe(instruction, obs)
         self.turn += 1
         self.finish_call = None
-        resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=PROGRESS_TOOLS if self.check_progress else TOOLS,
+        resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=self.precondition_tools or (PROGRESS_TOOLS if self.check_progress else TOOLS),
                     tool_choice=self.tool_choice, temperature=self.temperature, seed=self.seed * 1000 + self.turn)
         msg = resp.choices[0].message
         calls = list(msg.tool_calls or [])
@@ -279,6 +283,8 @@ class HoloAgent:
         for call in calls:
             try:
                 args = json.loads(call.function.arguments or "{}")
+                if self.precondition_tools is not None:
+                    self.last_preconditions = args.pop("preconditions", None)
                 if self.check_progress:
                     progress = args.pop("progress", None)
                     self.last_progress_raw = progress
@@ -302,6 +308,7 @@ class HoloAgent:
             self.parse_failures += 1
         self.last_parsed = parsed
         response = json.dumps({"reasoning": reasoning_of(msg), "content": msg.content or "", "calls": parsed,
+                               **({"preconditions": self.last_preconditions} if self.precondition_tools is not None else {}),
                                **({"raw_progress": self.last_progress_raw} if self.check_progress else {})},
                               ensure_ascii=False)
         return response, actions or ["WAIT"]

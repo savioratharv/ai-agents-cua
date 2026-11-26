@@ -1,7 +1,8 @@
 # Scoped precondition contract — offline candidate
 
-Status: decision core only; not wired into the runner, tool schema, or live arm.
-No new paid calls. Seven offline tests passed. This is not a successful experiment
+Status: integrated as the separate `scoped_guard` experimental arm; no live run
+yet. No new paid calls. Full available local suite: 129 passed, two runner tests
+excluded because local OSWorld task configs are absent. This is not a successful experiment
 and does not establish matching Opus or beating plan_stall.
 
 Evidence: transition-guard-v2 contains five G2 holds on actions labeled OK in
@@ -16,7 +17,8 @@ Opus stated no repair was needed. See TRANSITION_GUARD_SMOKE4.md.
 
 Gates select tool, target, and explicit scope. Generic labels are permitted only
 inside their matching reported scope. Unknown context causes local inspection;
-a different evidenced context allows an otherwise matching control. FINISH has
+a different known scope or explicit OTHER with evidence allows an otherwise
+matching control. Unrecognized context strings cannot silently bypass a gate. FINISH has
 universal scope. Exactly one proposed action and one applicable check are needed.
 Only explicit violated preconditions produce a repair-candidate signal. Missing,
 ambiguous or unknown reports produce inspection, never a paid-call instruction.
@@ -28,18 +30,29 @@ synthetic reports to exercise the decision contract; they are not model replay
 successes or predictions that failed tasks would pass. The observed old traces
 lack these new fields, so counterfactual task outcomes cannot be inferred.
 
-Before a live test:
-1. Integrate the extra report only for a new candidate arm, preserving historical
-   methods and their prompt/tool schema.
-2. Have Opus name short UI contexts and Holo explicitly distinguish unknown
-   context from a different known context. Avoid forcing exact guessed window
-   titles or treating model confidence as evidence.
-3. Preserve executed action history and explicitly acknowledge repaired gates on
-   handoff. A handoff alone must not permanently unlock future actions.
-4. Bound repeated local inspections, record exhausted checks as incomplete, and
-   stop early rather than paying to correct schema violations indefinitely.
-5. Check the real response shape with frozen screenshots before another full
-   environment run; account for those model calls separately if used.
+Integration details:
+- `harness/scoped_guard.py` supplies the Opus plan schema and a separate Holo
+  preconditions tool field. Baseline progress schemas remain unchanged; hooks
+  are reset per episode. These reports add no extra model calls by themselves.
+- Reports are removed from executable arguments and reset on every prediction.
+  Ordinary ON_TRACK is never promoted to proof; the separate satisfied verdict
+  and current evidence are required for a matching gate.
+- Gate-triggered repairs require a reported violation and retain the existing
+  cooldown, two-takeover and six-call limits. Existing Holo failure/stall routing
+  remains inherited, but cannot initiate repair while a local inspection hold
+  remains unresolved. This is not a blanket guarantee of zero unnecessary calls.
+- Held actions are removed from executed history. Opus repair actions remain in
+  Holo's context. Handoff does not permanently unlock any gate; Holo must assess
+  the current report again. Four consecutive held turns raise an explicit agent
+  error, stopping that task instead of declaring it impossible or successful.
+- Regression tests cover actual execution interception, fresh reports, the
+  progress/precondition distinction, scope typo handling, baseline schema
+  isolation, bounded local holds, and repair-to-Holo history continuity.
+
+Before another full cloud run, check actual Holo report reliability on frozen
+screenshots and record those calls separately. Offline tests use synthetic model
+responses and cannot predict completion rate or prove visual correctness. No
+screenshots or evaluator answers were synthesized as task ground truth.
 
 This candidate changes the routing interface, not the model's visual accuracy.
 If context reports remain unreliable, prefer the measured older Probe/plan_stall
