@@ -1,6 +1,7 @@
 # Same-task Probe confirmation: frozen protocol (2026-11-25)
 
-Status: prepared; results pending. Run `probe-paired-v1`.
+Status: launched 2026-11-26 01:14 UTC; results pending. Run `probe-paired-v1`.
+Frozen execution commit `a4b2539`; controller validation: 75 tests passed.
 
 ## Question and sample
 

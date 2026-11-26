@@ -45,7 +45,7 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ### Current routing work on this branch
 
-Prepared: [same-task Probe confirmation protocol](PROBE_PAIRED_PROTOCOL.md):
+Running: [same-task Probe confirmation protocol](PROBE_PAIRED_PROTOCOL.md):
 exactly the previous eight tasks × two repeats × three arms (48 attempts).
 Older Probe versus common-plan adaptations of Atharv's stall and completion-takeover
 policies; no G5 tasks. Results pending.
