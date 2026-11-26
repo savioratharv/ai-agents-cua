@@ -95,3 +95,14 @@ or scores are overwritten. Same four tasks, two arms, step/repair/API limits.
 This changes the shared plan context, not only treatment, and therefore v1/v2
 are NOT an isolated performance comparison. Primary comparison remains the two
 v2 arms. Controller's original absolute shutdown backstop remains in force.
+
+### v2 partial mechanism finding (not final performance)
+
+Both colour/underline attempts (986fc832) scored 0. Treatment's C1 found one
+explicit underlined run and C2 found one slide; both MET. C3 (selective underline)
+and C4 (exact palette colour) stayed UNKNOWN. No correction or paid repair was
+triggered by these checks. This is a coverage failure: structural evidence did
+not establish the requested formatting. The slide-count check was not sufficient
+evidence for its quoted 'all text' requirement. Do not count this as a successful
+completion verification. The two arms' different step counts also illustrate
+sampling variation despite a shared plan. Other tasks remain pending.
