@@ -74,3 +74,15 @@ def test_same_run_can_reuse_full_detailed_plan(tmp_path):
     assert not a2.asked and r2.plan==r.plan
     assert r2.stats['shared_plan_reused']==1 and r2.stats['opus_usd']==0
     assert r2.stats['shared_plan_usd']==r.stats['opus_usd']
+
+
+def test_focus_variant_preserves_normal_actions_and_reset_policy():
+    r,h,a=make([reply(1,'ON_TRACK')])
+    r.focus_check=True
+    r.reset()
+    r.predict('Task',{'screenshot':png('a')})
+    assert 'Before typing' in h.messages[0]['content']
+    assert r.stats['takeovers']==0 and len(a.asked)==1
+    assert h.precondition_tools is None
+    r.reset()
+    assert h.precondition_prompt.count('Before typing')==1

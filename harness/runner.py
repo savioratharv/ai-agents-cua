@@ -155,13 +155,13 @@ class Runner:
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
-            if arm in ("simple_probe", "simple_probe_vote", "simple_probe_combo"):
-                holo.vote = 5 if arm == "simple_probe_vote" else 1
+            if arm in ("simple_probe", "simple_probe_vote", "simple_probe_combo", "simple_probe_focus"):
+                holo.vote = 5 if arm in ("simple_probe_vote", "simple_probe_focus") else 1
                 if arm == "simple_probe_combo":
                     holo.candidate_policy = {name: True for name in self.args.candidate_policy}
                 from harness.simple_probe import SimpleProbe
                 cache = str(self.out / "simple_plan_cache") if self.args.shared_checkpoint_plan else None
-                return SimpleProbe(holo, advisor, seed=seed, max_steps=self.args.max_steps, shared_plan_dir=cache)
+                return SimpleProbe(holo, advisor, seed=seed, max_steps=self.args.max_steps, shared_plan_dir=cache, focus_check=arm == "simple_probe_focus")
             if arm == "scoped_guard":
                 from harness.scoped_guard import ScopedGuard
                 return ScopedGuard(holo, advisor, seed=seed, max_steps=self.args.max_steps)

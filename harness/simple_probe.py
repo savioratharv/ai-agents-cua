@@ -16,6 +16,7 @@ guessed coordinates, evaluator access, or calls to another model in the plan.
 
 class SimpleProbe(Router):
     def __init__(self, *args, **kwargs):
+        self.focus_check = kwargs.pop('focus_check', False)
         cache = kwargs.pop('shared_plan_dir', None)
         super().__init__(*args, arm='holo_pixel_repair', shared_plan_dir=cache, **kwargs)
 
@@ -27,6 +28,19 @@ class SimpleProbe(Router):
             "to inspect or correct them and report visible evidence in progress. UNCERTAIN calls "
             "for inspection, not an automatic request for Opus. Before finishing, inspect the "
             "requested output and saved state. No extra report schema or exact IDs are required.\n")
+
+        if self.focus_check:
+            self.holo.precondition_prompt += (
+                "\nBefore typing, identify the intended input control and check evidence that it "
+                "currently has focus. Navigation, tab changes and closing dialogs can move focus. "
+                "If focus is not established, use a normal click or supported shortcut to focus "
+                "the intended control first; inspect the resulting screen before typing. "
+                "Do not mistake the effect you intend to cause for an already observed fact. "
+                "After typing, compare the visible change with the intended destination and "
+                "preserve unrelated source content. Correct a wrong-target edit locally before "
+                "continuing. Agreement among candidates is not evidence of input focus. "
+                "Do not repeatedly refocus a control when current evidence already establishes "
+                "focus. Use ordinary actions and progress reports, with no extra schema.\n")
 
     def _opus(self, kind, system, text, png):
         if kind == 'plan':
