@@ -381,37 +381,44 @@ The bounds below use each task's own costs: logged Opus spend, GPU split by Holo
 
 **Regenerate:** `python scripts/g4_report.py g4 g4-dev60` and `python scripts/gate_report.py g4-dev60:plan_stall_check g4-dev60:plan_stall`.
 
-### Live: Opus takes over a stuck attempt (`g4-esc60`, 57 dev tasks × 1, 60 steps)
+### Live: Opus takes over a stuck attempt (`g4-esc60`, 57 dev tasks × 2, 60 steps)
 
 Arm `plan_stall_escalate`: `plan_stall` until the stall signal fires a second time by step 40. Then, instead of that advice, the Opus takeover gets the task for the rest of the budget (at most 30 steps).
 - **What Opus is told:** the other agent seems stuck, and why; its plan; its last actions. Holo never resumes.
 - **Done claims stand**, as in `plan_stall`.
 - **The target:** attempts that run out of steps, which no done check reaches.
 - **How the rule was chosen:** on `g4-dev60`'s `plan_stall` logs, it fires on 13 of 29 failures (8 of the 10 capped ones) and on 7 of 85 passes.
-- **Pairing:** by (task, repeat) with `g4-dev60` repeat 1 (seed key `g4`). Runner arguments are in AGENTS.md.
+- **Pairing:** by (task, repeat) with `g4-dev60` (seed key `g4`), the same 57 × 2 design. Runner arguments are in AGENTS.md.
+- **Coverage:** 110 of 114 attempts scored. Four repeat-2 attempts (347ef137, 57667013, adf5e2c3, d9b7c649) were voided by serving timeouts, then cut off when Opus spend reached the run's cap. They're left out of both sides of every comparison below.
 
-| On the 57 dev tasks, repeat 1 | Passes | Mean score | Ran out of steps | Opus $ per attempt |
+| On the same 110 (task, repeat) pairs | Passes | Mean score | Ran out of steps | Opus $ per attempt |
 |---|---|---|---|---|
-| plan_stall (`g4-dev60`) | 44/57 | 80.4% | 6 | $0.038 |
-| plan_stall_check (`g4-dev60`) | 44/57 | 80.7% | 5 | $0.093 |
-| **plan_stall_escalate (`g4-esc60`)** | **47/57** | **85.7%** | **4** | **$0.057** |
+| plan_stall (`g4-dev60`) | 83 | 78.5% | 9 | $0.035 |
+| plan_stall_check (`g4-dev60`) | 88 | 83.1% | 10 | $0.086 |
+| **plan_stall_escalate (`g4-esc60`)** | **87** | **81.7%** | **4** | **$0.057** |
 
-- **Not significant, and mostly not from the handovers:**
-  - vs plan_stall: +5.3 points, 95% CI [−3.5, +14.0], 5 wins / 2 losses, McNemar p = 0.45;
-  - vs plan_stall_check: +5.3 points, CI [−1.8, +14.0], 4 / 1, p = 0.38.
-- **What the 8 handovers did** (8.6 Opus steps on average, $1.53 in all, about 19¢ each):
-  - 6 of the 8 attempts passed.
-  - Only 1 was a rescue: 04d9aeaf, which ran out of steps in plan_stall and passed here.
-  - 1 was a loss: f918266a, which passed in plan_stall and failed here.
-  - The other 6 ended as in plan_stall (5 passes, 1 failure).
-- **Where the extra passes came from:** attempts that never escalated passed 41 of 49, against 38 of 49 for plan_stall. That's re-drawn plans and Holo sampling, not the arm.
-- **The rule fires on different attempts each run:** it fired on 8 attempts here, against the 12 predicted from plan_stall's repeat-1 logs, and only 4 of those 12 escalated here too. Trajectories diverge before the second trigger.
-- **Cost:** Opus $3.23, about 1.5× plan_stall's per attempt and 0.6× the check arm's; GPU + AWS about $3.5. Attempts took 7.9 minutes on average.
+- **No significant difference from either arm:**
+  - vs plan_stall: +3.1 points of mean score, 95% CI [−4.3, +10.3], 9 wins / 5 losses, McNemar p = 0.42;
+  - vs plan_stall_check: −1.5 points, CI [−9.3, +5.8], 8 / 9, p = 1.0.
+- **Repeat 1 alone looked better** (85.7% vs 80.4% for plan_stall). With repeat 2 added the gap shrank, as expected from run-to-run noise.
+- **What the 18 handovers did** (8.0 Opus steps on average, $3.13 in all, about 17¢ each):
+  - 13 of the 18 attempts passed.
+  - 3 were rescues (04d9aeaf r1, 415ef462 r2, 6054afcb r2): plan_stall failed them, two at the step cap.
+  - 1 was a loss: f918266a r1.
+  - The other 14 ended as in plan_stall.
+- **Fewer attempts run out of steps:** 4 vs 9, which is the arm's target.
+- **Where the rest of the gain came from:** attempts that never escalated passed 74 of 92, against 72 for plan_stall.
+- **Cost:**
+  - Opus $6.32 in the scored rows, about 1.6× plan_stall's per attempt and 0.66× the check arm's.
+  - Logged Opus spend over both launches, including voided attempts: $3.23 for repeat 1 and $4.26 for repeat 2.
+  - GPU + AWS about $7.
 
 **What we learned:**
-- **Handing stuck attempts to Opus is cheap and does no harm overall,** but on 57 attempts its direct effect is one rescue and one loss.
-- **The second stall trigger is a weak predictor of failure live:** most attempts that tripped it would have passed anyway.
-- **The +5 points over plan_stall are within run-to-run noise:** repeat 1 vs repeat 2 of plan_stall differ by a similar amount.
+- **Handing stuck attempts to Opus does what it targets.** Capped attempts fell from 9 to 4, with 3 rescues against 1 loss.
+- **The overall effect is small and not significant on 110 attempts.**
+  - It sits between plan_stall and plan_stall_check on success.
+  - On cost it sits between them too: about 2¢ more per attempt than plan_stall, about 3¢ less than the check.
+- **The second stall trigger is a weak live predictor of failure:** 13 of the 18 attempts that tripped it passed.
 
 **Serving incident (fixed before the scored run):**
 - **What happened:** two launches stalled, with Holo requests waiting 400+ s and returning 408 while vLLM sat idle.
@@ -438,7 +445,7 @@ Arm `plan_stall_escalate`: `plan_stall` until the stall signal fires a second ti
 | Opus checks every done claim (`g4-check60`) | $4.61 | ~$3 |
 | Aborted misconfigured launch (`g4-check60-noplan`) | $1.29 | ~$2 |
 | Full dev set at 60 steps, two arms (`g4-dev60`) | $13.86 | ~$8.30 (GPU $4.80, VMs $3.30, controller $0.20) |
-| Opus takes over a stuck attempt (`g4-esc60`), plus two stalled launches | $3.23 + ~$1.85 | ~$3.50 + ~$3.50 |
+| Opus takes over a stuck attempt (`g4-esc60`, both repeats), plus two stalled launches | $7.49 logged + ~$1.85 | ~$7 + ~$3.50 |
 
 - **Per Holo attempt, GPU and VMs:**
   - about 3.5¢ when a run keeps the GPU busy: in `g4-dev60`, 2.1¢ GPU and 1.5¢ VMs;
