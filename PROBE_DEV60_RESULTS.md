@@ -1,6 +1,7 @@
 # Full development-set comparison
 
-Status: preparing `probe-dev60-v1`; our full-set result does not exist yet.
+Status: `probe-dev60-v1` launched 2026-11-26 03:05:14 UTC; result pending.
+114 attempts queued on eight worker slots; baselines are not being rerun.
 All rows below target the same 57 tasks × two repeats. Baselines are reused,
 not rerun. See [frozen protocol](PROBE_DEV60_PROTOCOL.md).
 

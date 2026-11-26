@@ -847,3 +847,19 @@ All 48 attempts scored: Probe 8/16, shared-plan stall 8/16, completion takeover
 AWS estimated $0.70–$1.20. Controller independently verified Stopped; no active
 workers and GPU stopped. See PROBE_PAIRED_RESULTS.md for standalone costs,
 paired uncertainty, late-step allowance and failure analysis. Final summary saved.
+
+### Full development-set Probe, launched November 25 2026 22:05 EST
+
+User requested the older unchanged Probe on all Atharva's prepared tasks,
+reusing existing baselines. Exact manifest verified: tasks/g4.json, 57 tasks ×
+two repeats, 114 fresh Probe-only attempts. Reuse g4-dev60 at 8a2baee, no baseline
+reruns. Execution snapshot 0b6a607; Probe unchanged from a4b2539. All 78 remote
+tests passed. Existing controller restarted, zero tagged active workers at
+preflight, previous Holo GPU stopped before deployment of one L40S, max sequences8.
+Eight t3.medium worker slots, controller t3.medium. Estimate $15–22; reserve
+$26 (API15, Modal8, AWS3); API dispatch stop10 with inflight buffer5. Independent
+run deadline 06:34:21 UTC, controller backstop06:49:21 UTC. Completion watcher
+stops GPU/workers and advances controller shutdown to three minutes after finish.
+Compact JSON/log sync active. Modal preflight compute usage ~$13.59 before credits,
+free storage excluded. AWS billing unavailable; costs remain estimates.
+See PROBE_DEV60_PROTOCOL.md and PROBE_DEV60_RESULTS.md. No claim of superiority.

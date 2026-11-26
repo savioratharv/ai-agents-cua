@@ -1,6 +1,8 @@
 # Older Holo Probe on Atharva's full development set
 
-Status: prepared, not yet launched. Run `probe-dev60-v1`.
+Status: launched 2026-11-26 03:05:14 UTC. Run `probe-dev60-v1`.
+Execution snapshot `0b6a607`; Probe policy unchanged from `a4b2539`. Controller tests: 78 passed.
+Verified run metadata: 114 queued, only holo_probe, repeats 2, seed g4, max steps 60.
 
 ## Frozen comparison
 
