@@ -155,6 +155,9 @@ class Runner:
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
+            if arm == "simple_probe":
+                from harness.simple_probe import SimpleProbe
+                return SimpleProbe(holo, advisor, seed=seed, max_steps=self.args.max_steps)
             if arm == "scoped_guard":
                 from harness.scoped_guard import ScopedGuard
                 return ScopedGuard(holo, advisor, seed=seed, max_steps=self.args.max_steps)
