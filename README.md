@@ -45,10 +45,14 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ### Current routing work on this branch
 
-Running: [same-task Probe confirmation protocol](PROBE_PAIRED_PROTOCOL.md):
-exactly the previous eight tasks × two repeats × three arms (48 attempts).
-[Live result snapshot](PROBE_PAIRED_RESULTS.md). Older Probe versus common-plan adaptations of Atharv's stall and completion-takeover
-policies; no G5 tasks. Results pending.
+Completed: [same-task Probe comparison](PROBE_PAIRED_RESULTS.md), 48 attempts.
+Older Probe 8/16 ($1.32432 API), shared-plan stall 8/16 ($1.05296),
+completion takeover 9/16 ($2.28481). Probe did not beat the cheaper control;
+one takeover pass needed the preserved 63-step allowance. Physical API $3.46425,
+GPU $3.21973, other Modal $0.17460, AWS estimated $0.70–$1.20. Compute stopped.
+
+Preparing: [full 57-task Probe evaluation](PROBE_DEV60_PROTOCOL.md), reusing
+Atharva's existing 114-attempt baselines and running only unchanged Holo Probe.
 
 Completed follow-up: [saved-document contract pilot results](CONTRACT_PILOT_RESULTS.md).
 Eight scored attempts: evidence 2/4 vs shared-plan control 1/4, both $0.16892

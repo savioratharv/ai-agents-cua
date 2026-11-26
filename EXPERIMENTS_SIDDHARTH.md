@@ -839,3 +839,11 @@ the extra pass is not evidence of a routing benefit. No larger run launched.
 Full controller tests 70 passed. GPU stopped, zero active workers verified,
 controller independently observed Stopped in console after final compact fetch.
 See CONTRACT_PILOT_RESULTS.md for per-task outcomes, limitations and next gate.
+
+### Same-task Probe comparison, completed November 25 2026 EST
+
+All 48 attempts scored: Probe 8/16, shared-plan stall 8/16, completion takeover
+9/16. Physical API $3.46425; metered GPU $3.21973, other Modal $0.17460;
+AWS estimated $0.70–$1.20. Controller independently verified Stopped; no active
+workers and GPU stopped. See PROBE_PAIRED_RESULTS.md for standalone costs,
+paired uncertainty, late-step allowance and failure analysis. Final summary saved.
