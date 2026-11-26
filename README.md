@@ -431,6 +431,36 @@ Arm `plan_stall_escalate`: `plan_stall` until the stall signal fires a second ti
 - **What carried over:** 7 attempts finished before the second stall and are kept. The voided attempts were re-run.
 - **Cost of the two stalled launches:** about $1.85 of Opus (plans for attempts that then timed out) and about $3.50 of GPU and VMs.
 
+### Live: Holo votes over sampled replies (`g4-vote60`, 57 dev tasks × 1, two arms, cached plans)
+
+Arm `plan_stall_vote`: `plan_stall` with a voting Holo.
+- **Each step:** Holo samples 5 replies to the same prompt (one request with vLLM's `n`). It keeps the reply most others agree with (`harness/vote.py`): nearby clicks, the same text, keys or claim. Only the kept reply enters Holo's history.
+- **Opus calls are plan_stall's.**
+- **Offline pilot first** (`scripts/vote_pilot.py`, 193 logged steps, no Opus): the vote changes 35% of clicks that had no effect vs 15% of clicks that worked, and 21% of false "done" claims vs 2% of true ones.
+- **Design:**
+  - `plan_stall` and `plan_stall_vote` interleaved in one run, 57 tasks × 1, seed key `g4`, 60 steps, 20 VMs.
+  - Both arms take the **same cached Opus plan** per task (`--plan-cache tasks/plans_g4-esc60_r1.json`, `g4-esc60` repeat 1's plan for every task), so plan sampling adds no noise between them.
+  - Runner arguments are in AGENTS.md.
+
+| On the 57 dev tasks, same cached plans | Passes | Mean score | False "done" | Ran out of steps | Opus $ per attempt (advice only) | Minutes per attempt |
+|---|---|---|---|---|---|---|
+| plan_stall | 44/57 | 79.9% | 10 | 4 | $0.016 | 9.3 |
+| **plan_stall_vote** | **46/57** | **83.8%** | **7** | **7** | **$0.014** | **9.3** |
+
+- **Not significant:** +3.9 points of mean score, 95% CI [−4.4, +12.3] (task bootstrap), 4 wins / 2 losses, McNemar p = 0.69.
+- **The direction matches the pilot:**
+  - fewer false "done" endings (10 → 7);
+  - but more attempts ran out of steps (4 → 7), as expected if voting also blocks some true claims and repeats habits.
+- **How much the vote acted:** on 1,374 steps it kept a sample other than the default on 149 (11%), and found no majority on 114 (8%).
+- **Opus cost per attempt:** both arms cost about the same (1.4–1.6¢, advice only, since plans were cached). A deployment would add the plan call, about 2¢.
+- **GPU:** voting ran 5 samples per step at about the same minutes per attempt here, with 20 VMs instead of 34.
+- **Reference, not paired on plans:** `g4-dev60`'s plan_stall with fresh plans had 44/57 on the same tasks (80.4%), in line with this run's control.
+- **Cost:** Opus $1.70, GPU + AWS about $6, plus about $1 of GPU for the pilot.
+
+**What we learned:**
+- **Voting shifts Holo's errors, it doesn't remove them:** 3 fewer false finishes, 3 more attempts out of steps.
+- **The +4 points are within noise on 57 attempts.** Confirming them needs a second repeat, about $1.70 of Opus with cached plans.
+
 ### Costs so far
 
 | Run(s) | Opus | GPU + AWS |
@@ -446,6 +476,7 @@ Arm `plan_stall_escalate`: `plan_stall` until the stall signal fires a second ti
 | Aborted misconfigured launch (`g4-check60-noplan`) | $1.29 | ~$2 |
 | Full dev set at 60 steps, two arms (`g4-dev60`) | $13.86 | ~$8.30 (GPU $4.80, VMs $3.30, controller $0.20) |
 | Opus takes over a stuck attempt (`g4-esc60`, both repeats), plus two stalled launches | $7.70 logged + ~$1.85 | ~$8 + ~$3.50 |
+| Holo votes over sampled replies (`g4-vote60`, two arms), plus its offline pilot | $1.70 | ~$7 |
 
 - **Per Holo attempt, GPU and VMs:**
   - about 3.5¢ when a run keeps the GPU busy: in `g4-dev60`, 2.1¢ GPU and 1.5¢ VMs;
