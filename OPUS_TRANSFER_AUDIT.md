@@ -32,3 +32,22 @@ Keep Opus takeover available. Its input should contain the unmet objective, obse
 4. First ablation: retrieved procedures plus Holo planning versus the existing method, holding takeover, action tools, and budgets fixed. Reuse historical Atharva baselines only where task/seed/settings align; label historical comparisons.
 5. Then independently test recovery-objective takeover. Successful teacher traces alone cannot prove intervention benefit in a diverged state.
 6. Report completion, API dollars/success, API dollars/task, offline procedure-construction cost, and GPU/AWS separately. Matching Opus remains unproven until a suitably powered paired evaluation with a predeclared acceptable performance margin.
+
+## Implemented first ablation (not yet live-tested)
+
+`holo_local_plan` removes the paid initial plan, injects a generic local planning
+scaffold, and asks Holo to state a short plan alongside its first ordinary action.
+Explicit plan text is retained in Holo history and supplied to later Opus repair;
+absence is logged, not fabricated. The generic scaffold is manually written,
+not a learned/retrieved teacher procedure. This isolates whether removing the
+mandatory planner is viable before investing in teacher-trace extraction.
+
+All Holo Probe inspection, escalation, two-takeover allowance, three-action bursts,
+repair tools, handoff history and episode accounting remain unchanged. No new
+completion gate or recovery policy is bundled into this ablation. Missing plans
+and confidently incorrect reports remain possible and must be measured live.
+
+Offline validation: 49 tests passed in tests/test_offline.py, including new tests
+for zero initial Opus calls, explicit plan retention/reset, unchanged repair burst,
+and executed-action handback. Two existing runner tests could not run successfully
+because local OSWorld example JSON files are absent. No live benchmark claim.

@@ -745,3 +745,40 @@ def test_inspect_report_does_not_erase_persistent_independent_stall():
     assert r.inspection_pending['key'][0] == 'stall'
     r.predict('Task', {'screenshot': png('a')})
     assert r.stats['takeovers'] == 1 and r.stats['repair_calls'] == 1
+
+
+def test_local_plan_makes_no_initial_opus_call_and_retains_explicit_plan():
+    r, h, a = _router('holo_local_plan', [
+        _resp(content='Inspect setting, change it, reopen to verify.',
+              tool_calls=[_call(1, 'wait', progress=_progress('ON_TRACK'))])])
+    r.predict('Change a setting', {'screenshot': png('start')})
+    assert not a.asked and r.stats['opus_calls'] == 0 and r.stats['plan'] == 0
+    assert r.stats['local_plan_emitted']
+    assert 'Inspect setting, change it, reopen to verify.' in r.plan
+    assert 'Local planning guidance' in json.dumps(h.messages)
+    r.reset()
+    assert r.plan == '' and r.stats['opus_calls'] == 0
+
+
+def test_local_plan_still_repairs_and_hands_back_executed_actions():
+    repair = '{"name":"hotkey","args":{"keys":["esc"]}}'
+    r, h, a = _router('holo_local_plan', [
+        _resp(tool_calls=[_call(1, 'wait')]),
+        _resp(tool_calls=[_call(2, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(3, 'wait', progress=_progress('NOT_MET'))]),
+        _resp(tool_calls=[_call(4, 'wait', progress=_progress('ON_TRACK'))])],
+        [repair] * 3)
+    r._stall_signal = lambda _: None
+    r.predict('Task', {'screenshot': png('start')})
+    assert not a.asked and not r.stats['local_plan_emitted']
+    r.predict('Task', {'screenshot': png('wrong')})
+    assert not a.asked and r.inspection_pending
+    for _ in range(3):
+        r.predict('Task', {'screenshot': png('still wrong')})
+    r.predict('Task', {'screenshot': png('fixed')})
+    assert r.stats['repair_actions'] == 3 and r.stats['opus_calls'] == 3
+    assert r.stats['handoffs'] == 1 and r.repair_left == 0
+    external = [c for m in h.messages for c in m.get('tool_calls', [])
+                if c['id'].startswith('repair_')]
+    assert len(external) == 3
+    assert 'does not prove the problem is fixed' in json.dumps(h.messages)

@@ -45,6 +45,10 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ### Current routing work on this branch
 
+[Opus transfer audit and local-planning ablation](OPUS_TRANSFER_AUDIT.md):
+`holo_local_plan` is implemented and offline-tested, not yet benchmarked.
+It removes the initial paid plan while retaining Holo Probe repair.
+
 [Research review and exact Holo Probe method](ROUTING_RESEARCH_NOV26.md) (Nov 26):
 primary-source routing/verification research, full-run failure and cost audit,
 and hypotheses for generalization. Analysis only; no new paid experiment launched.
