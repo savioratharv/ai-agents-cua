@@ -61,7 +61,7 @@ print(f"Opus alone (G3, one run): {opus_mean:.3f} over {len(tasks)} tasks")
 hdr = f"{'arm':16} {'n':>4} {'success':>8} {'vs base':>8} {'95% CI':>15} {'McNemar p':>10} {'gap closed':>10} " \
       f"{'+/-':>7} {'calls/att':>9} {'%steps':>7} {'shots/att':>9} {'$/att':>7}"
 print(hdr)
-for arm in ["base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_check"]:
+for arm in ["base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_check", "plan_stall_escalate"]:
     if arm not in by:
         continue
     keys = set(by[arm]) & set(base)
@@ -90,7 +90,7 @@ print("\nBy group (success, mean over repeats):")
 for grp in ("headroom", "holo_once", "holo_always"):
     ts = [t for t in tasks if tasks[t]["group"] == grp]
     line = f"  {grp:12} ({len(ts)}) "
-    for arm in ["base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_check"]:
+    for arm in ["base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_check", "plan_stall_escalate"]:
         if arm in by:
             m = task_means(arm)
             vals = [m[t] for t in ts if t in m]

@@ -156,7 +156,8 @@ class Runner:
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
             gate = make_opus = None
-            if arm in ("plan_stall_gate", "plan_stall_check"):
+            from harness.router import TAKEOVER_ARMS
+            if arm in TAKEOVER_ARMS:  # plan_stall_gate, plan_stall_check, plan_stall_escalate
                 from harness.opus_agent import OpusAgent
                 # The takeover is the Opus-alone agent (G3's settings: model-default effort).
                 make_opus = lambda n: OpusAgent(make_opus_client(), calls, effort=self.args.effort, max_steps=n)  # noqa: E731

@@ -22,6 +22,13 @@ Arms (`ARMS`):
             says it has finished; it checks, finishes anything missing, and ends its report with
             RESULT: ALREADY_COMPLETE or RESULT: FIXED. A claim near the cap still gets TAKEOVER_MIN Opus
             steps, past max_steps if needed (the runner reads `extra_steps`).
+  plan_stall_escalate - plan_stall until the stall signal fires a second time (its second advice call) by
+            step ESCALATE_BY of 60 (two thirds of the budget). Then, instead of that advice, the Opus takeover gets
+            the task for the rest of the budget (at most ESCALATE_STEPS), told the other agent seems stuck and given
+            its plan and last actions; Holo never resumes. Done claims are not taken over (that is plan_stall_check).
+            Before the handover it is plan_stall exactly, so a run pairs with plan_stall on the same seeds. Rule
+            chosen from g4-dev60's logs: it fires on 13 of plan_stall's 29 failures (8 of its 10 capped attempts)
+            and on 7 of its 85 passes.
   random  - verify, plus advice at random steps with probability `p_random` per step, same cooldown and cap:
             the control for `stall`. Set p_random from stall's measured rate.
 
@@ -47,13 +54,16 @@ from harness.decider import history_line, recent_text
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_gate", "plan_stall_check")
-TAKEOVER_ARMS = ("plan_stall_gate", "plan_stall_check")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_gate", "plan_stall_check",
+        "plan_stall_escalate")
+CLAIM_ARMS = ("plan_stall_gate", "plan_stall_check")  # a done claim can go to the Opus takeover
+TAKEOVER_ARMS = CLAIM_ARMS + ("plan_stall_escalate",)  # every arm with an Opus takeover (needs make_opus)
 PLAN_STALL_ARMS = ("plan_stall",) + TAKEOVER_ARMS  # plan + stall advice (the takeover arms build on plan_stall)
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 TAKEOVER_STEPS = 10
 TAKEOVER_MIN = 5  # plan_stall_check only; the gate arm keeps its recorded rule (at most the steps left)
+ESCALATE_AT, ESCALATE_BY, ESCALATE_STEPS = 2, 40, 30  # plan_stall_escalate: 2nd stall trigger, by step 40 of 60
 
 CONTEXT = ("A smaller model is operating an Ubuntu 22.04 desktop (GNOME) to complete a task. It sees screenshots and "
            "acts with clicks, typing, hotkeys and scrolling, with at most {max_steps} steps. You are its advisor: you only see "
@@ -118,6 +128,17 @@ Before the task is accepted, check that it is really complete, starting from the
 
 End your final report with one line: "RESULT: ALREADY_COMPLETE" if you changed nothing, or "RESULT: FIXED" if you changed anything."""
 CHECK_STYLES = {"default": CHECK_TASK, "reopen": CHECK_TASK_REOPEN}
+
+# plan_stall_escalate's handover: the other agent has not claimed anything; it looks stuck.
+ESCALATE_TASK = """{instruction}
+
+Note: another agent has been working on this task on this computer and seems to be stuck ({why}). It was following this plan:
+{plan}
+
+Its last actions were:
+{recent}
+
+You now have control. Start from the current screen and complete the task; its earlier work may be partly done, partly wrong, or waiting in an open dialog. If the task turns out to be impossible here, call `infeasible`. When the task is complete, reply with a short report and no tool call."""
 
 
 def _png_block(png: bytes) -> dict:
@@ -193,6 +214,7 @@ class Router:
         self.holo, self.advisor, self.arm, self.p_random = holo, advisor, arm, p_random
         self.gate, self.make_opus = gate, make_opus
         self.takeover_min = TAKEOVER_MIN if arm == "plan_stall_check" else 0
+        self.escalate_by = ESCALATE_BY * max_steps // 60  # 40 at 60 steps
         self.plan_prompt, self.check_task = PLAN_STYLES[plan_style], CHECK_STYLES[check_style]
         # Every advisor prompt starts with CONTEXT; with Holo's modifier tools it also says what they allow.
         self.context_note = MODIFIER_NOTE if getattr(holo, "modifiers", False) else ""
@@ -230,6 +252,9 @@ class Router:
             self.stats.update({"takeover_step": None, "takeover_steps": 0, "takeover_usd": 0.0, "takeover_end": None})
         if self.arm == "plan_stall_check":
             self.stats.update({"takeover_verdict": None, "takeover_extra": 0})
+        self.escalate_why = ""
+        if self.arm == "plan_stall_escalate":
+            self.stats.update({"escalate_step": None, "escalate_why": None})
 
     def _recent(self, n: int = 8) -> str:
         return "\n".join(self.history[-n:]) or "(no actions yet)"
@@ -271,7 +296,10 @@ class Router:
         if self.takeover_left <= 0:  # cap reached on the previous step: end the attempt
             return {"takeover": "cap"}, ["DONE"]
         text = instruction
-        if not self.takeover.messages:
+        if not self.takeover.messages and self.arm == "plan_stall_escalate":
+            text = ESCALATE_TASK.format(instruction=instruction, why=self.escalate_why,
+                                        plan=self.plan or "(no plan)", recent=self._recent())
+        elif not self.takeover.messages:
             text = (TAKEOVER_TASK if self.gate is not None else self.check_task).format(
                 instruction=instruction, recent=self._recent())
         before = self.takeover.usd
@@ -303,6 +331,17 @@ class Router:
                             "latency_s": res["latency_s"], "error": res["error"]})
         return res["p"] is not None and res["p"] < self.gate.threshold
 
+    def _escalate(self, instruction: str, obs: dict, why: str) -> tuple[str, list[str]]:
+        """plan_stall_escalate: hand the task to Opus for the rest of the budget, in place of this step's advice."""
+        n = min(ESCALATE_STEPS, self.max_steps - self.step)  # this step plus the ones the runner has left
+        self.stats["triggers"].append({"step": self.step, "why": why, "escalate": True})
+        self.step += 1
+        self.escalate_why = why
+        self.takeover, self.takeover_left = self.make_opus(n), n
+        self.stats.update(takeover_step=self.step, escalate_step=self.step, escalate_why=why)
+        out, actions = self._takeover_step(instruction, obs)
+        return json.dumps({"takeover": out, "router": self.events}, ensure_ascii=False, default=str), actions
+
     def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
         self.events: list[dict] = []
         png = obs["screenshot"]
@@ -324,6 +363,9 @@ class Router:
             why = self._stall_signal(png) if self.arm != "random" else (
                 "a scheduled check-in" if self.rng.random() < self.p_random else None)
             if (why and self.stats["advice"] < self.max_advice and self.step - self.last_advice_step >= COOLDOWN):
+                if (self.arm == "plan_stall_escalate" and self.stats["advice"] >= ESCALATE_AT - 1
+                        and self.step <= self.escalate_by):
+                    return self._escalate(instruction, obs, why)
                 advice = self._opus("advice", self._system(ADVICE_PROMPT, why=why),
                                     f"{task_text}\n\n" + (f"The plan it was given:\n{self.plan}\n\n" if self.plan else "")
                                     + f"Its recent actions:\n{self._recent()}", png)
@@ -344,7 +386,7 @@ class Router:
             self.gate_history.append(history_line(self.step, c))
 
         takeover = None
-        if self.make_opus is not None and actions and actions[-1] == "DONE" and self.holo.finish_call:
+        if self.arm in CLAIM_ARMS and actions and actions[-1] == "DONE" and self.holo.finish_call:
             # Gate arm: same input as the offline pilot (the screen Holo judged from, its actions before this turn).
             if len(actions) > 1:
                 self.stats["unverified_claims"] = self.stats.get("unverified_claims", 0) + 1

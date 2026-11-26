@@ -49,7 +49,7 @@ These are not optional.
 | Path | What it is |
 |---|---|
 | `harness/holo_agent.py` | Holo agent: tool schema (0–1000 coords), opt-in `hold` keys on click and drag (`--modifiers`), prompt, screenshot window (first + latest 5), `_fix_coords` repair, router hooks (`task_suffix`, `note`, `reject_finish`). |
-| `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`, `plan_stall_check`; stall signals; Opus advisor calls; the Opus takeover of a done claim (after a gate rejection, or always); prompt variants `PLAN_STYLES` and `CHECK_STYLES`; per-attempt Opus and gate stats. |
+| `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`, `plan_stall_check`, `plan_stall_escalate`; stall signals; Opus advisor calls; the Opus takeover of a done claim, or of a stuck attempt (after a gate rejection, or always); prompt variants `PLAN_STYLES` and `CHECK_STYLES`; per-attempt Opus and gate stats. |
 | `harness/decider.py` | Done gate for `plan_stall_gate`: one Gemini Decision 1 call per done claim via OpenRouter, threshold 0.50 fit offline. Shares its request code with `scripts/decider_offline.py`. Fails open. Needs `OPEN_ROUTER_KEY`. |
 | `harness/opus_agent.py` | Opus-alone agent (computer-use tool; also the takeover agent), the shared Opus client, and run-wide Opus spend tracking. |
 | `harness/runner.py` | The runner. See `python -m harness.runner --help`. |

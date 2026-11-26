@@ -434,7 +434,8 @@ The bounds below use each task's own costs: logged Opus spend, GPU split by Holo
 harness/
   holo_agent.py    Holo-3.1-9B agent: tool schema (opt-in Ctrl/Shift `hold`), prompt, coordinate repair, router hooks
   opus_agent.py    Opus 5.5 alone, Anthropic computer-use tool (G3 upper bound)
-  router.py        G4 arms: base, verify, plan, stall, random, plan_stall, plan_stall_gate (done gate + Opus takeover), plan_stall_check (Opus checks every claim)
+  router.py        G4 arms: base, verify, plan, stall, random, plan_stall, plan_stall_gate (done gate + Opus takeover), plan_stall_check (Opus checks every claim),
+                   plan_stall_escalate (Opus takes over a stuck attempt: 2nd stall trigger by step 40)
   decider.py       the done gate: one Gemini Decision 1 call per done claim via OpenRouter (shared with the offline pilot)
   uimate.py        UI-Mate-9B in its own agent (G1)
   runner.py        many VMs at once: queue, spot/on-demand slots, void and re-queue, resume, paired seeds

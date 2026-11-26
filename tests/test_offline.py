@@ -652,3 +652,108 @@ def test_opus_toolset_maps_members_like_the_gateway_tool(monkeypatch):
                                                                             ("t3", "computer")]
     assert results[-1]["content"][-1]["type"] == "image"
     assert client.seen[1][1]["messages"][1]["content"][0]["toolset_name"] == "computer"  # assistant blocks echoed back
+
+
+# -- plan_stall_escalate: hand the task to Opus on the second stall trigger, by step 40 of 60 --------------------
+def _escalate_router(holo_responses, opus_script, max_steps=60, arm="plan_stall_escalate"):
+    from harness.router import Router
+    holo = HoloAgent(FakeClient(holo_responses), CallLog())
+    adv = FakeAdvisor(["1. plan"] + [f"advice {i}" for i in range(20)])
+    made = []
+
+    def make_opus(n):
+        made.append((n, FakeOpus(list(opus_script))))
+        return made[-1][1]
+    kw = {"make_opus": make_opus} if arm == "plan_stall_escalate" else {}
+    return Router(holo, adv, arm, max_steps=max_steps, **kw), holo, adv, made
+
+
+def _same_click(n):
+    """n identical clicks: the repeat signal fires once there are 3 in the history (step 3), then every step."""
+    return [_resp(tool_calls=[_call(i, "click", element="Save button", x=10, y=10)]) for i in range(n)]
+
+
+def test_escalate_hands_over_on_the_second_trigger():
+    r, holo, adv, made = _escalate_router(_same_click(7), ["import pyautogui; pyautogui.click(1, 1)", "DONE"])
+    for i in range(4):  # steps 1-4; the first trigger (at the 4th call, after 3 identical clicks) is advice
+        assert r.predict("Do T", {"screenshot": png("same")})[1] == ["import pyautogui; pyautogui.click(19, 11)"]
+    assert r.stats["advice"] == 1 and not made
+    for i in range(3):  # cooldown: steps 5-7 stay with Holo
+        r.predict("Do T", {"screenshot": png("same")})
+    n_holo, n_adv = len(holo.client.requests), len(adv.asked)
+    out, actions = r.predict("Do T", {"screenshot": png("same")})  # 2nd trigger, step 8 <= 40: Opus takes over
+    assert actions == ["import pyautogui; pyautogui.click(1, 1)"] and len(made) == 1
+    assert len(holo.client.requests) == n_holo and len(adv.asked) == n_adv  # neither Holo nor the advisor this step
+    n, opus = made[0]
+    assert n == min(30, 60 - 7) == 30  # the rest of the budget, at most ESCALATE_STEPS
+    text = opus.texts[0]
+    assert text.startswith("Do T\n\nNote: another agent") and "seems to be stuck (" in text
+    assert "1. plan" in text and 'click({"element": "Save button"' in text
+    assert json.loads(out)["takeover"]["stop"] == "tool_use"
+    assert r.predict("Do T", {"screenshot": png("x")})[1] == ["DONE"] and len(holo.client.requests) == n_holo
+    s = r.stats
+    assert (s["escalate_step"], s["takeover_step"], s["takeover_steps"], s["takeover_end"]) == (8, 8, 2, "DONE")
+    assert s["advice"] == 1 and s["triggers"][-1]["escalate"] and s["escalate_why"].startswith("it repeated")
+    assert s["opus_calls"] == 1 + 1 + 2  # plan, one advice, two takeover steps
+
+
+def test_escalate_is_plan_stall_until_the_handover():
+    """Same Holo replies and screens: identical requests to Holo and the advisor up to the handover."""
+    runs = {}
+    for arm in ("plan_stall", "plan_stall_escalate"):
+        r, holo, adv, _ = _escalate_router(_same_click(8), ["WAIT"] * 40, arm=arm)
+        for _ in range(7):
+            r.predict("Do T", {"screenshot": png("same")})
+        runs[arm] = (holo.client.requests, adv.asked)
+    assert runs["plan_stall"] == runs["plan_stall_escalate"]
+
+
+def _screen(i: int) -> bytes:
+    """A screenshot that differs from the previous one everywhere, so the 'screen unchanged' signal stays quiet."""
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (1920, 1080), (i * 97 % 256, i * 57 % 256, i * 31 % 256)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_escalate_not_after_step_40_and_never_on_a_claim():
+    # Distinct clicks and screens: only the step trigger (step 30 of 60) fires before step 40, so no handover.
+    responses = [_resp(tool_calls=[_call(i, "click", element=f"b{i}", x=10 + i, y=10)]) for i in range(44)]
+    responses += _same_click(10)
+    r, holo, adv, made = _escalate_router(responses, ["WAIT"] * 40)
+    for i in range(44):
+        r.predict("T", {"screenshot": _screen(i)})
+    assert r.stats["advice"] == 1 and not made  # step 30's trigger was advice
+    for _ in range(6):  # repeats from step 47: a 2nd trigger after step 40 is advice, as in plan_stall
+        r.predict("T", {"screenshot": png("same")})
+    assert r.stats["advice"] == 2 and not made and r.stats["escalate_step"] is None
+    r, _, _, made = _escalate_router([_resp(tool_calls=[_call(1, "answer", content="done")])], [])
+    assert r.predict("T", {"screenshot": png("a")})[1] == ["DONE"] and not made  # claims stand, as in plan_stall
+
+
+def test_escalate_budget_and_runner(tmp_path, monkeypatch):
+    from harness.router import ESCALATE_STEPS
+    r, _, _, made = _escalate_router(_same_click(30), ["WAIT"] * 40, max_steps=12)
+    assert r.escalate_by == 8
+    for _ in range(8):
+        r.predict("T", {"screenshot": png("same")})
+    assert made and made[0][0] == 12 - r.stats["escalate_step"] + 1 <= ESCALATE_STEPS  # the rest of the budget
+    from harness.runner import Runner, build_parser
+    monkeypatch.setenv("VLLM_BASE_URL", "http://unused")
+    monkeypatch.setenv("VLLM_API_KEY", "unused")
+    monkeypatch.setenv("CMU_API_KEY", "unused")
+    runner = Runner.__new__(Runner)
+    runner.args = build_parser().parse_args(["--agent", "router", "--run", "x", "--env", "fake", "--max-steps", "60"])
+    agent = runner.make_agent(CallLog(), 0, "plan_stall_escalate")
+    assert agent.make_opus is not None and agent.gate is None and agent.escalate_by == 40
+    args = build_parser().parse_args([
+        "--agent", "router", "--arms", "plan_stall_escalate", "--run", "e", "--out", str(tmp_path), "--task-limit", "1",
+        "--env", "fake", "--pause", "0", "--wait-after-reset", "0", "--settle", "0", "--stagger", "0", "--max-steps", "60"])
+    monkeypatch.setattr("harness.runner.wait_for_model", lambda *a, **k: None)
+    monkeypatch.setattr(Runner, "make_agent", lambda self, calls, seed, arm: _escalate_router(
+        _same_click(10), ["WAIT", "DONE"])[0])
+    Runner(args).run()
+    row = json.loads((tmp_path / "e" / "summary.jsonl").read_text())
+    assert row["status"] == "done" and row["end"] == "DONE" and row["router"]["escalate_step"] is not None
+    assert row["router"]["takeover_end"] == "DONE" and row["router"]["takeover_steps"] == 2
