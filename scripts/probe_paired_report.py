@@ -111,6 +111,10 @@ def build(root, manifest):
             'mean_score':sum(r['score'] for r in scored)/len(scored) if scored else None,
             'standalone_api_usd_scored':round(cost,5),
             'api_per_success_scored':round(cost/passes,5) if passes else None,
+            'mean_steps_scored':round(sum(r['steps'] for r in scored)/len(scored),2) if scored else None,
+            'probe_repair_calls':sum(r['stats'].get('repair_calls',0) for r in scored),
+            'native_takeover_calls':sum(r['stats'].get('takeover_steps',0) for r in scored),
+            'holo_missing_reports':sum(r['stats'].get('holo_missing',0) for r in scored),
             'statuses':dict(Counter(r['status'] for r in rs))}
     common = set.intersection(*(set(x) for x in completed.values()))
     return {'arms':summaries,'all_arm_common_completed':len(common),

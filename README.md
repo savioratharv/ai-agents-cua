@@ -47,7 +47,7 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 Running: [same-task Probe confirmation protocol](PROBE_PAIRED_PROTOCOL.md):
 exactly the previous eight tasks × two repeats × three arms (48 attempts).
-Older Probe versus common-plan adaptations of Atharv's stall and completion-takeover
+[Live result snapshot](PROBE_PAIRED_RESULTS.md). Older Probe versus common-plan adaptations of Atharv's stall and completion-takeover
 policies; no G5 tasks. Results pending.
 
 Completed follow-up: [saved-document contract pilot results](CONTRACT_PILOT_RESULTS.md).
