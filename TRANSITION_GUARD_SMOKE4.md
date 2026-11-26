@@ -65,3 +65,5 @@ handoff resolve rather than repeat the same block. Preserve unknown evidence as
 unknown; do not simply accept ON_TRACK as proof. Any revised mechanism must still
 prevent actual unmet preconditions without forcing extra paid verification.
 Do not expand this version. The older methods remain the measured reference.
+
+Cleanup follow-up: controller Stopped independently confirmed by a later refreshed AWS console. No benchmark restart occurred during screenshot-probe preparation.

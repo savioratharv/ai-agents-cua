@@ -57,3 +57,23 @@ screenshots or evaluator answers were synthesized as task ground truth.
 This candidate changes the routing interface, not the model's visual accuracy.
 If context reports remain unreliable, prefer the measured older Probe/plan_stall
 reference rather than layering further brittle mandatory gates on top.
+
+## Screenshot probe preparation
+
+`scripts/probe_scoped_reports.py` validates all supplied screenshots and scoped
+plans before opening a client, caps cases (default four, maximum twelve), disables
+request retries, uses Holo only, and records proposed actions without executing
+any of them. Existing output paths are refused to prevent accidental repeated
+spending. Optional human-reviewed context labels are scored after the response
+and excluded from prompts. Output errors stop further calls. The caller must
+still arm independent GPU deadline/cleanup before a real invocation.
+
+Two additional tests passed: review labels never enter requests, one case makes
+one call, actions are not executed, existing output cannot be overwritten, and
+missing images/call-limit errors fail before client creation. No real Holo probe
+has been run. The latest interrupted-pilot screenshots are on the controller,
+not in compact local sync. Controller Stopped was independently confirmed in AWS
+on the next console refresh; restart selection then failed with
+`noWindowsAvailable`. No GPU was launched for the screenshot probe. Obtain the
+actual saved frames and visually review them before freezing the probe manifest;
+do not substitute unrelated screenshots or synthetic UI ground truth.
