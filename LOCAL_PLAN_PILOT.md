@@ -1,6 +1,6 @@
 # Local planning pilot — frozen before launch
 
-Status: launched Nov 26 at 08:05 UTC (03:05 EST), run `local-plan-v1`. No scores yet at launch.
+Status: GPU stopped Nov 26 at 08:26:42 UTC (03:26:42 EST), run `local-plan-v1`. Seven scores recovered; final VLC score pending artifact recovery. Do not expand this variant.
 
 Eight tasks, one per sampled domain, generated with seed 261126 from G4 by
 `tasks/make_local_plan_pilot.py`. Selection does not read outcome scores. Excludes
@@ -58,3 +58,34 @@ API row totals. Startup, idle time, storage and interrupted work are not fully i
 these proxies; use overhead allowance, not these figures as invoice totals. The
 small new reservation was judged within the standing project budgets. No claim
 of an exact provider-enforced lifetime spending guarantee.
+
+## Preliminary outcome and cleanup issue
+
+Seven recovered scores: five full passes (Chrome, multi-app download, terminal
+preferences, VS Code setting, Writer spacing), two failures (Calc pivots at the
+60-step cap, GIMP centering at DONE). VLC reached DONE at step 39; the last fetched
+log shows wallpaper evaluation retries, not its final score. Do not count that
+attempt as a pass, failure, or evaluator error before recovering result.json.
+Even if it passes, this variant reaches at most 6/8 versus historical plan_stall
+and Opus at 7/8. Fetched complete action traces contain 13 Opus calls costing
+$0.35827; final run accounting still needs confirmation. This is already above
+the baseline's $0.29716. No initial explicit plan text was observed in the first
+four attempts; audit all eight once final artifacts are recovered.
+
+Calc repair text reports a pixel-versus-normalized coordinate mistake; the second
+repair begins at step 56 of 60, leaving little continuation time. GIMP emits no
+progress metadata on eight successive drag turns, then reports MET and DONE
+without repair. These are concrete routing/interface weaknesses; no causal claim
+that one isolated change would fix them. Preserve this failed ablation unchanged.
+
+Modal independently reports app ap-9crsneSafZZLwzvynctrwb stopped, zero tasks,
+at 08:26:42 UTC. Controller scheduled shutdown blocked SSH with pam_nologin before
+the final compact sync. Local watcher exhausted six retrieval attempts and exited.
+Browser inspection subsequently returned a blank view, so final controller/worker
+state could not yet be independently rechecked. No GPU or benchmark restart.
+
+Before another run, replace the post-cleanup `shutdown -h +3` fetch window with
+a delayed invocation of `shutdown -h now` (retain the separate hard backstop).
+Scheduled shutdown within five minutes can close new logins immediately, defeating
+the intended retrieval grace period. Recover the final result from the existing
+controller when console access is restored, then shut that controller down again.
