@@ -71,3 +71,24 @@ def test_exact_same_tasks_two_repeats():
     new = json.loads((root/'tasks/probe_paired.json').read_text())['tasks']
     assert {(t['task'], t['domain']) for t in old} == {(t['task'], t['domain']) for t in new}
     assert len(new) == 8 and all(t['repeats'] == [1,2] for t in new)
+
+
+def test_native_opus_records_cost_and_uses_takeover_allowance(monkeypatch):
+    from types import SimpleNamespace
+    from harness.opus_agent import OpusAgent, PRICE, SPEND
+    requests=[]
+    response=SimpleNamespace(usage=SimpleNamespace(input_tokens=100,output_tokens=20,
+        cache_read_input_tokens=30,cache_creation_input_tokens=40),stop_reason='end_turn')
+    def create(**kw):
+        requests.append(kw)
+        return response
+    client=SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
+    monkeypatch.setitem(SPEND,'usd',0.)
+    monkeypatch.setitem(SPEND,'calls',0)
+    log=CallLog()
+    a=OpusAgent(client,log,max_steps=5)
+    a._call()
+    cost=100*PRICE['input']+20*PRICE['output']+30*PRICE['cache_read']+40*PRICE['cache_write']
+    assert a.usd == pytest.approx(cost) and SPEND['usd'] == pytest.approx(cost)
+    assert log.calls[0]['cost_usd'] == round(cost,5)
+    assert 'at most 5 steps' in requests[0]['system']

@@ -75,3 +75,14 @@ AWS_INSTANCE_TYPE=t3.medium DEFAULT_TTL_MINUTES=45 .venv/bin/python -u -m harnes
   --seed-key g4 --queue-seed 261125 --repeats 2 --max-steps 60 --budget-usd 3.5 \
   --ondemand 8 --spot 0 --stagger 3 --max-consecutive-voids 2 --stop-grace 30
 ```
+
+### Operational timing amendment (while 9/48 attempts had scored)
+
+Observed median model-plus-desktop step time is 17.5 seconds (model alone 12 s),
+slower than the initial estimate. Extend the run deadline from 80 to **110 minutes
+from original start**, controller backstop to 125 minutes from start, to complete
+matched attempts. The independent watcher still stops compute immediately on finish.
+This does not change any arm, task, per-attempt cap, prompt, sampling parameter,
+API threshold, or the $13 reservation. At 110 minutes the L40S GPU-only deployment
+bound is about $3.58, within the $4 Modal allowance (CPU/RAM overhead also reserved).
+The change is based on measured runtime, not selecting a favorable score.
