@@ -1,0 +1,45 @@
+{
+  "provenance": "Existing Opus plan text from own interrupted v2 run; manually scoped diagnostic gates; not a new Opus planning evaluation. Instructions paraphrased from task intent, no evaluator fields used.",
+  "cases": [
+    {
+      "id": "calc_append",
+      "instruction": "Create two separate pivot tables on Sheet2 summarizing Revenue by Product and by Sales Channel, and save the workbook.",
+      "plan": {
+        "plan": "1. Confirm the Sheet1 data occupies A1:G30 with headers Sales Channel (E), Product (F) and Revenue ($) (G). Do not edit this data.\n2. Open Sheet > Insert Sheet at End. Enter the name Sheet2 (G1) and click OK. Milestone: a Sheet2 tab appears.\n3. Return to Sheet1. Type A1:G30 in the Name Box, press Enter, and verify that range is highlighted.\n4. Open Data > Pivot Table > Insert or Edit. Choose Current selection and click OK.\n5. In the Pivot Table Layout dialog, drag Product to Row Fields and Revenue ($) to Data Fields so it shows Sum - Revenue ($). Expand Source and Destination, choose Selection, and enter $Sheet2.$A$1. Check the layout, then click OK (G2). Milestone: Sheet2 shows Product rows with sums and a Total Result row.\n6. Return to Sheet1 and reselect A1:G30. Repeat step 4. Drag Sales Channel to Row Fields and Revenue ($) to Data Fields. Set the destination to $Sheet2.$E$1 so it cannot overlap the first table. Check the layout, then click OK (G2). Milestone: both pivot tables are visible on Sheet2.\n7. Press ctrl+s. If a format prompt appears, click Use Excel 2007-365! / Keep Current Format (G3).\n8. Report the totals that are visible on screen.",
+        "gates": [
+          {
+            "id": "G2",
+            "tool": "click",
+            "target_contains": "OK",
+            "scope": "pivot_layout",
+            "scope_description": "Pivot Table Layout dialog with Row Fields and Data Fields",
+            "condition": "Required row field, Sum of Revenue, and non-overlapping Sheet2 destination are configured.",
+            "inspect": "Read the layout fields and destination before clicking OK."
+          }
+        ]
+      },
+      "screenshot": "../transition-guard-v2/535364ea-05bd-46ea-9937-9f55c68507e8/transition_guard-r1/step_2_0.png",
+      "expected_context": "OTHER"
+    },
+    {
+      "id": "terminal_ready",
+      "instruction": "Set the default terminal size permanently to 132 columns and 43 rows.",
+      "plan": {
+        "plan": "1. Open Terminal from the dock. Milestone: a shell prompt is visible.\n2. Run: gsettings get org.gnome.Terminal.ProfilesList default. Milestone: a quoted profile UUID is printed. Note it as UUID.\n3. Run: gsettings get org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:UUID/ default-size-columns. Milestone: the current value is printed, usually 80. This also confirms the schema path works.\n4. Gate G1: report the checkpoint, then run: gsettings set org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:UUID/ default-size-columns 132\n5. Gate G2: report the checkpoint, then run: gsettings set org.gnome.Terminal.Legacy.Profile:/org/gnome/terminal/legacy/profiles:/:UUID/ default-size-rows 43\n6. Verify by running the matching gsettings get commands for default-size-columns and default-size-rows. Milestone: they print 132 and 43.\n7. Optional check: open Terminal Preferences, select the profile, and look at the Text tab. Milestone: Initial terminal size shows 132 columns and 43 rows.\n8. Gate G3: report the checkpoint, then answer with a summary. The setting is stored in dconf, so it persists across reboots.",
+        "gates": [
+          {
+            "id": "G1",
+            "tool": "type",
+            "target_contains": "default-size-columns 132",
+            "scope": "terminal_profile",
+            "scope_description": "Terminal showing default profile UUID and gsettings read output",
+            "condition": "The default profile UUID is visible, the command uses that UUID, and reading its columns setting succeeded.",
+            "inspect": "Read the UUID and successful settings value in Terminal."
+          }
+        ]
+      },
+      "screenshot": "../transition-guard-v2/13584542-872b-42d8-b299-866967b5c3ef/transition_guard-r1/step_3_0.png",
+      "expected_context": "terminal_profile"
+    }
+  ]
+}

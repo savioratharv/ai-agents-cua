@@ -77,3 +77,28 @@ on the next console refresh; restart selection then failed with
 `noWindowsAvailable`. No GPU was launched for the screenshot probe. Obtain the
 actual saved frames and visually review them before freezing the probe manifest;
 do not substitute unrelated screenshots or synthetic UI ground truth.
+
+## Live screenshot diagnostic, November 26
+
+`scoped-report-probe-v1`: two frozen frames retrieved from our interrupted v2
+run, reviewed before inference. Existing Opus plan text was reused; gates were
+manually scoped for this interface diagnostic, and task instructions paraphrased.
+This is not a test of fresh Opus planning or end-to-end task success.
+
+Both proposed actions were appropriate for the visible state, but **0/2 reports
+satisfied the interface**. Calc correctly identified Append Sheet yet supplied
+prose instead of OTHER and checked a future pivot gate. Terminal used an
+unexpected `postconditions` argument instead of `preconditions`. Both decisions
+were inspect: zero repair candidates, but two unnecessary execution holds.
+
+Two Holo calls (12.414s and 10.940s), zero Opus calls, **$0 Opus API cost**.
+No desktop actions or benchmark workers. GPU/controller infrastructure is
+separate; exact billed cost not yet reconciled. One L40S deployment, independent
+8-minute GPU and 15-minute controller deadlines, GPU stopped and verified after
+completion, controller shutdown issued. No full benchmark expansion.
+
+Next: simplify the report contract rather than accepting arbitrary prose as
+verified evidence. Test an action-specific applicability verdict with a compact
+flat schema on these same frozen frames, including negative/unknown cases before
+using it to permit execution. Do not infer benchmark accuracy from these two
+selected failure frames or claim a cost advantage over plan_stall.
