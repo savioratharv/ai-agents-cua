@@ -36,3 +36,16 @@ Including in-flight work, recorded API is at least $3.25761 over110 calls.
 Modal metered GPU $2.54916, other CPU/RAM/network $0.13495 before credits;
 billing may lag. AWS remains separately estimated. Elapsed about79 minutes,
 cleanup watcher active, run continuing under its existing limits.
+
+## Post-run verification — final artifacts pending
+
+Modal confirms this run's GPU stopped at 2026-11-26 05:42:57 UTC, zero tasks.
+Local compact sync contains112 scored attempts,81 full passes. Two final outcomes
+are not yet retrieved (873cafdd/r2 and adf5e2c3/r1). Do not label this114/114 complete
+or invent those scores. Even two additional passes would yield83/114, below both
+historical baselines85/114 and90/114. Final API total and stop reason remain pending.
+GPU metered $5.12099, other Modal resources $0.28072 before credits.
+Controller SSH times out; AWS browser session expired, and restricted credentials
+cannot DescribeInstances. Controller/worker final state cannot yet be independently
+verified. Existing automatic cleanup and shutdown were armed; this is not proof
+of their final state. Need restored AWS console access to retrieve final artifacts.
