@@ -1,6 +1,6 @@
 # Local planning pilot — frozen before launch
 
-Status: prepared, NOT launched. No live scores for the new method.
+Status: launched Nov 26 at 08:05 UTC (03:05 EST), run `local-plan-v1`. No scores yet at launch.
 
 Eight tasks, one per sampled domain, generated with seed 261126 from G4 by
 `tasks/make_local_plan_pilot.py`. Selection does not read outcome scores. Excludes
@@ -41,3 +41,20 @@ projects, so do not modify their active apps. AWS lifetime cost is not reconcile
 
 Expand only if the pilot suggests preserved completion and lower API cost; inspect
 failures first. Any change after viewing results requires a separately named version.
+
+## Launch evidence
+
+Existing controller reused; no duplicate. Controller suite: 80 passed. No active
+project-tagged workers before launch. One L40S deployment with max sequences 8,
+four t3.medium slots, eight attempts, reactive API threshold $1 within the $2 API
+reservation. Watcher and 45-minute systemd deadline independently verified active;
+controller shutdown backstop armed before inference. Compact local watcher started.
+
+AWS console billing was accessible on Nov 26 at 03:01 EST: account-wide EC2 usage
+$91.94 before credits, predominantly unrelated m7i/g6e workloads; t3.medium and
+t3.large reported $1.02 plus $0.04 T3 credits. Billing lags. Project summaries contain
+55.67 episode-hours across 288 attempts, $2.32 medium base-compute proxy and $19.14
+API row totals. Startup, idle time, storage and interrupted work are not fully in
+these proxies; use overhead allowance, not these figures as invoice totals. The
+small new reservation was judged within the standing project budgets. No claim
+of an exact provider-enforced lifetime spending guarantee.
