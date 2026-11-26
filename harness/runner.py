@@ -155,6 +155,9 @@ class Runner:
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
+            if arm == "transition_guard":
+                from harness.transition_guard import TransitionGuard
+                return TransitionGuard(holo, advisor, seed=seed, max_steps=self.args.max_steps)
             if arm in ("paired_stall", "paired_check"):
                 from harness.paired_comparator import PairedComparator
                 from harness.opus_agent import OpusAgent

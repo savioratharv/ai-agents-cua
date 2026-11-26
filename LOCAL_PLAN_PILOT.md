@@ -1,6 +1,6 @@
 # Local planning pilot — frozen before launch
 
-Status: GPU stopped Nov 26 at 08:26:42 UTC (03:26:42 EST), run `local-plan-v1`. Seven scores recovered; final VLC score pending artifact recovery. Do not expand this variant.
+Status: complete, all eight results recovered Nov 26. Run `local-plan-v1`: 5/8 full passes, $0.35827 API, zero explicit Holo plans emitted. Do not expand this variant.
 
 Eight tasks, one per sampled domain, generated with seed 261126 from G4 by
 `tasks/make_local_plan_pilot.py`. Selection does not read outcome scores. Excludes
@@ -89,3 +89,13 @@ a delayed invocation of `shutdown -h now` (retain the separate hard backstop).
 Scheduled shutdown within five minutes can close new logins immediately, defeating
 the intended retrieval grace period. Recover the final result from the existing
 controller when console access is restored, then shut that controller down again.
+
+## Final recovery
+
+All eight rows recovered before transition-guard pilot setup. VLC score 0, status
+done, 39 steps, $0.08004 API; no evaluator error. Final total 5/8 and $0.35827 API
+($0.071654/success), versus plan_stall 7/8 and $0.29716 ($0.042451/success).
+All eight attempts emitted no explicit initial plan. Watcher log records
+WATCHER_FINISHED and no remaining run workers. Controller Stopped independently
+observed in AWS console before reusing it for the separately authorized new pilot.
+GPU had independently been confirmed stopped with zero tasks.
