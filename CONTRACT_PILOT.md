@@ -106,3 +106,11 @@ not establish the requested formatting. The slide-count check was not sufficient
 evidence for its quoted 'all text' requirement. Do not count this as a successful
 completion verification. The two arms' different step counts also illustrate
 sampling variation despite a shared plan. Other tasks remain pending.
+
+## Completed
+
+Final v2: 8/8 scored, evidence 2/4 vs control 1/4, zero document-triggered
+interventions. No demonstrated mechanism benefit; no expansion. All compute
+stopped and independently verified. See CONTRACT_PILOT_RESULTS.md. v2 cleanup
+deadline was shortened to 35 minutes with a 40-minute worker TTL; original
+controller backstop stayed armed. Both iterations fit the same $6 reservation.

@@ -827,3 +827,15 @@ Post-run watcher fix ensures final compact fetch still executes when Modal
 stop returns nonzero (including an already-stopped application). Seven
 focused accounting/report/watcher tests passed. No method changes were
 applied retrospectively to these results.
+
+### Saved-document contract pilot, November 25 2026, 19:53 EST
+
+Two bounded iterations: v1 stopped early for weak/unsupported predicates, then
+v2 completed eight attempts on four tasks. Shared-contract control 1/4 and
+evidence treatment 2/4, both $0.16892 standalone API. Actual v1+v2 API $0.23904
+over six planning calls; GPU-only estimate $1.06503, AWS estimated $0.20–$0.50,
+Modal overhead unreconciled. No paid repairs and no evidence-triggered correction:
+the extra pass is not evidence of a routing benefit. No larger run launched.
+Full controller tests 70 passed. GPU stopped, zero active workers verified,
+controller independently observed Stopped in console after final compact fetch.
+See CONTRACT_PILOT_RESULTS.md for per-task outcomes, limitations and next gate.

@@ -1,0 +1,32 @@
+[
+  {
+    "case": "same chart counts/type, incorrect series ranges",
+    "expected_structure": {
+      "C1": "MET",
+      "C2": "MET",
+      "C3": "MET"
+    },
+    "wrong_series": {
+      "C1": "MET",
+      "C2": "MET",
+      "C3": "MET"
+    },
+    "distinguished": false
+  },
+  {
+    "case": "citation and field present, REF target missing",
+    "matching_target": {
+      "C1": "MET",
+      "C2": "MET",
+      "C3": "MET",
+      "C4": "MET"
+    },
+    "missing_target": {
+      "C1": "MET",
+      "C2": "MET",
+      "C3": "MET",
+      "C4": "MET"
+    },
+    "distinguished": false
+  }
+]

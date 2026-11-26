@@ -45,10 +45,10 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ### Current routing work on this branch
 
-New small follow-up: [saved-document contract pilot](CONTRACT_PILOT.md).
-First version stopped early for unsupported predicates; corrected version has
-six of eight attempts scored, with both arms at 1/3. Writer pair pending.
-No performance advantage established; no larger run launched.
+Completed follow-up: [saved-document contract pilot results](CONTRACT_PILOT_RESULTS.md).
+Eight scored attempts: evidence 2/4 vs shared-plan control 1/4, both $0.16892
+standalone API. **Zero checks triggered correction or repair**, so the extra pass
+cannot be attributed to verification. No larger run; GPU/workers/controller stopped.
 
 Completed: [24-attempt local-inspection pilot](ROUTING_INSPECT_PILOT_RESULTS.md)
 on eight existing development tasks, reusing historical plan_stall results.
