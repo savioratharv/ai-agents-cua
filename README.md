@@ -15,6 +15,13 @@
 
 The setup table below describes the original experiments. The checkpoint smoke tests on this branch use t3.medium workers and a single Modal L40S; each result section records its own configuration. See [experiment notes](EXPERIMENTS_SIDDHARTH.md) for commands, safeguards, and interrupted-run accounting.
 
+## Focus follow-up (2026-11-26)
+
+The four parallel focus-check attempts finished **3/4**, matching voting alone but
+costing more: **$0.10795 new API spend; $0.29435 including reused plans**, or
+**$0.09812 per success**. Calc still failed after a bounded repair and60steps.
+Do not promote or scale this prompt-only intervention. [Full report](FOCUS_PILOT.md).
+
 ## Latest small voting test (2026-11-26)
 
 **Do not promote this variant yet.** Detailed Opus plan + Holo five-sample voting

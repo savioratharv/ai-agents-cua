@@ -45,3 +45,22 @@ All four attempts launched on separate slots. Terminal, multi-app and Chrome
 passed in4,8,15steps with zero incremental Opus calls. Calc reached58steps
 with repeated sheet switching; the prompt-only focus intervention is not yet
 a success. Existing60stepcap and20mincleanup remain unchanged.
+
+## Final result
+
+3/4 full passes, same as the original voting baseline; Calc failed at60steps.
+The three other tasks passed at4,8,15steps. Incremental API spend$0.10795
+(four Opus repair calls on Calc). Including the reused plans' original$0.18640,
+comparable API cost is$0.29435, or$0.09812 per success, versus baseline$0.06213.
+This intervention did NOT improve accuracy and increased comparable API cost.
+Do not promote it or expand this configuration. All four task slots ran in parallel.
+
+Calc established Name Box focus before range typing, but created/misplaced pivot
+output and later repeatedly switched sheets. One bounded repair episode atstep31
+used4calls and handed back; it did not rescue the task.48of56 Holo reports were
+missing. Further root-cause analysis must distinguish focus, destination and loop
+handling; more generic prompt text alone is not justified by this result.
+
+All4results saved. Project GPU verified stopped with0tasks; project workers absent;
+controller shutdown issued immediately after final artifact retrieval. Independent
+completion watcher and deadline were also active. No larger run started.
