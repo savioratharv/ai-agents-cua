@@ -82,3 +82,23 @@ def test_descriptive_checkpoint_does_not_buy_spurious_repair(checkpoint):
 @pytest.mark.parametrize('checkpoint', ['G10 verified', 'G1_other', 'G2 verified', 'G1 and G2 verified', 'Previous G1 met', 'G1 then FINISH'])
 def test_checkpoint_parser_rejects_wrong_partial_or_ambiguous_ids(checkpoint):
     assert not checkpoint_matches(checkpoint, 'G1', [{'id': i} for i in ('G1', 'G2', 'FINISH')])
+
+
+def test_protocol_only_holds_do_not_escalate_and_do_not_unlock_finish():
+    r, h, a = router([_resp(tool_calls=[_call(i, 'answer', content='done',
+                     progress=progress('G1 verified'))]) for i in range(4)])
+    for i in range(4):
+        response, actions = r.predict('Task', {'screenshot': png(str(i))})
+        assert actions == ['WAIT']
+        assert json.loads(response)['router'][-1]['hold_kind'] == 'protocol'
+    assert len(a.asked) == 1 and r.stats['takeovers'] == 0 and not r.history
+
+
+def test_real_missing_evidence_can_escalate_after_protocol_correction():
+    responses = [_resp(tool_calls=[_call(0, 'click', element='Apply', x=500, y=500,
+                                       progress=progress('destination checked'))])]
+    responses += [_resp(tool_calls=[_call(i, 'click', element='Apply', x=500, y=500)]) for i in (1, 2)]
+    r, h, a = router(responses)
+    for i in range(3):
+        assert r.predict('Task', {'screenshot': png(str(i))})[1] == ['WAIT']
+        assert r.stats['takeovers'] == (1 if i == 2 else 0)

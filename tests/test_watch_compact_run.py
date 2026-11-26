@@ -16,7 +16,7 @@ def test_final_fetch_occurs_even_when_gpu_stop_returns_nonzero(monkeypatch, stop
     monkeypatch.setitem(sys.modules, 'controller', SimpleNamespace(state=lambda: {'ip': 'test-host'}))
     monkeypatch.setattr(watcher, 'inspect_run', lambda *a: dict(seen=True, alive=False, finished=True, scored=24))
     monkeypatch.setattr(watcher, 'fetch_compact', lambda *a: fetched.append(a[-1]))
-    monkeypatch.setattr(watcher.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=stop_code))
+    monkeypatch.setattr(watcher, 'stop_app', lambda *a: stop_code == 0)
     assert watcher.main() == stop_code
     assert fetched == ['test-run']
 

@@ -69,3 +69,27 @@ The fix has not been cloud-tested; no accuracy improvement is claimed.
 Cleanup: Modal app ap-n1A4eJdSxxYDvgzs8JwzDa verified stopped with zero tasks;
 all four worker instances verified terminated. Controller independently verified Stopped in the refreshed AWS console after
 retrieval. Unrelated workloads were left untouched.
+
+## Follow-up fixes (offline)
+
+Descriptive IDs are accepted by the previous parser fix. Additionally, a fresh
+MET report with evidence but a mismatched ID or multiple proposed actions now
+gets a protocol-only hold: Holo receives an explicit field-format correction,
+the action remains unexecuted, and that hold cannot schedule paid repair.
+Only repeated evidence holds count toward gate-triggered repair. This does not
+verify the truth of Holo's evidence; unresolved formatting can still exhaust the
+step budget. Existing independent stall/error routing remains in place.
+
+Cleanup now enumerates the named Modal deployment, stops active matches by app
+ID, and verifies stopped state with zero tasks. Concurrent/already-stopped
+responses are judged by observed state, not CLI exit code. A stop timeout still
+allows state verification and final artifact fetching. Unknown state is reported
+as failure. Controller cleanup still attempts worker termination even if GPU
+verification fails; it does not report successful cleanup in that case.
+
+Validation: 38 focused tests passed; broader local suite 115 passed, with two
+runner integration tests excluded because the local OSWorld task config files
+are absent. The full initial invocation exposed those fixture failures and an
+outdated watcher mock, which was updated for the verified-stop helper. No paid
+run was started for these fixes. Deploy scripts/modal_cleanup.py alongside both
+watch_compact_run.py and stop_pilot.py before the next controller run.

@@ -13,6 +13,8 @@ import subprocess
 import sys
 import time
 
+from modal_cleanup import stop_app
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -77,15 +79,14 @@ def main():
             ended = state["seen"] and (state["finished"] or not state["alive"])
             if ended:
                 # Stop before syncing: a slow download must not keep inference billed.
-                stopped = subprocess.run([str(ROOT / ".venv/bin/modal"), "app", "stop", "-y", args.app],
-                                         timeout=30, check=False)
-                if stopped.returncode:
-                    print("GPU stop returned nonzero; preserving final evidence anyway. Verify app state separately.", flush=True)
+                stopped = stop_app(ROOT / ".venv/bin/modal", args.app)
+                if not stopped:
+                    print("GPU stop could not be verified; preserving final evidence anyway. Verify app state separately.", flush=True)
             fetch_compact(controller, host, args.run)
             failures = 0
             print(f"{state['scored']} scored; compact evidence synced; ended={ended}", flush=True)
             if ended:
-                return 1 if stopped.returncode else 0
+                return 0 if stopped else 1
         except (subprocess.SubprocessError, OSError, ValueError) as error:
             failures += 1
             print(f"Status/sync attempt failed ({failures}/{args.max_failures}): "

@@ -83,6 +83,7 @@ class TransitionGuard(Router):
         super().reset(*args, **kwargs)
         self.gates = []
         self.holds = {}
+        self.evidence_holds = {}
         self.family = None
         self.unreported_repeats = 0
 
@@ -132,6 +133,7 @@ class TransitionGuard(Router):
             if matched:
                 for gate in matched:
                     self.holds.pop(gate['id'], None)
+                    self.evidence_holds.pop(gate['id'], None)
                 self.events.append({'transition_allowed': [g['id'] for g in matched], 'evidence_source': 'Holo current report'})
                 return json.dumps({'agent_response': response, 'router': self.events}), actions
             return response, actions
@@ -139,14 +141,22 @@ class TransitionGuard(Router):
                                         inspect='Inspect what changed and report current evidence; do not repeat the same operation blindly.')
         key = gate['id']
         self.holds[key] = self.holds.get(key, 0) + 1
+        protocol_only = bool(unmet and valid and progress['status'] == 'MET')
+        if protocol_only:
+            self.evidence_holds.pop(key, None)
+        else:
+            self.evidence_holds[key] = self.evidence_holds.get(key, 0) + 1
         reason = f"Gate {key}: {gate['condition']} Inspect: {gate['inspect']}"
+        if protocol_only:
+            reason += f' Report one action with progress.checkpoint={key!r}; describe observations in progress.evidence. This is a report-format correction, not a request for Opus repair.'
         self.holo.discard_last_actions('NOT EXECUTED. ' + reason)
         self.holo.last_parsed = []
         del self.history[history_length:]
         self.holo.note = reason + ' Use an inspection action first. Cite the exact gate ID and current evidence before retrying.'
         self.stats['transition_holds'] = self.stats.get('transition_holds', 0) + 1
-        self.events.append({'transition_held': key, 'proposed': calls, 'reason': reason})
-        if (self.holds[key] >= 2 and self.stats['takeovers'] < 2 and
+        self.events.append({'transition_held': key, 'proposed': calls, 'reason': reason,
+                            'hold_kind': 'protocol' if protocol_only else 'evidence'})
+        if (not protocol_only and self.evidence_holds.get(key, 0) >= 2 and self.stats['takeovers'] < 2 and
                 self.step - self.last_advice_step >= COOLDOWN):
             self._start_local_repair('Unresolved pre-execution gate, not proof of failure: ' + reason)
         # A held Holo call still consumes one episode step. The runner executes only WAIT.
