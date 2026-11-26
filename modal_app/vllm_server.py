@@ -50,6 +50,11 @@ app = modal.App(f"cua-vllm-{MODEL}")
 @app.function(
     image=image,
     gpu="H100",
+    # Reserved CPU and memory for vLLM's front end (request parsing, image decoding and resizing). Without a
+    # reservation the container gets only its host's spare CPU; on 2026-11-26, at 34 concurrent VMs, requests
+    # waited 400+ s and timed out (408) while the engine sat idle. Serving speed only: model and outputs unchanged.
+    cpu=8.0,
+    memory=32768,
     secrets=[modal.Secret.from_name("vllm-api-key")],
     volumes={"/root/.cache/huggingface": hf_cache, "/root/.cache/vllm": vllm_cache},
     min_containers=0,

@@ -381,6 +381,49 @@ The bounds below use each task's own costs: logged Opus spend, GPU split by Holo
 
 **Regenerate:** `python scripts/g4_report.py g4 g4-dev60` and `python scripts/gate_report.py g4-dev60:plan_stall_check g4-dev60:plan_stall`.
 
+### Live: Opus takes over a stuck attempt (`g4-esc60`, 57 dev tasks × 1, 60 steps)
+
+Arm `plan_stall_escalate`: `plan_stall` until the stall signal fires a second time by step 40. Then, instead of that advice, the Opus takeover gets the task for the rest of the budget (at most 30 steps).
+- **What Opus is told:** the other agent seems stuck, and why; its plan; its last actions. Holo never resumes.
+- **Done claims stand**, as in `plan_stall`.
+- **The target:** attempts that run out of steps, which no done check reaches.
+- **How the rule was chosen:** on `g4-dev60`'s `plan_stall` logs, it fires on 13 of 29 failures (8 of the 10 capped ones) and on 7 of 85 passes.
+- **Pairing:** by (task, repeat) with `g4-dev60` repeat 1 (seed key `g4`). Runner arguments are in AGENTS.md.
+
+| On the 57 dev tasks, repeat 1 | Passes | Mean score | Ran out of steps | Opus $ per attempt |
+|---|---|---|---|---|
+| plan_stall (`g4-dev60`) | 44/57 | 80.4% | 6 | $0.038 |
+| plan_stall_check (`g4-dev60`) | 44/57 | 80.7% | 5 | $0.093 |
+| **plan_stall_escalate (`g4-esc60`)** | **47/57** | **85.7%** | **4** | **$0.057** |
+
+- **Not significant, and mostly not from the handovers:**
+  - vs plan_stall: +5.3 points, 95% CI [−3.5, +14.0], 5 wins / 2 losses, McNemar p = 0.45;
+  - vs plan_stall_check: +5.3 points, CI [−1.8, +14.0], 4 / 1, p = 0.38.
+- **What the 8 handovers did** (8.6 Opus steps on average, $1.53 in all, about 19¢ each):
+  - 6 of the 8 attempts passed.
+  - Only 1 was a rescue: 04d9aeaf, which ran out of steps in plan_stall and passed here.
+  - 1 was a loss: f918266a, which passed in plan_stall and failed here.
+  - The other 6 ended as in plan_stall (5 passes, 1 failure).
+- **Where the extra passes came from:** attempts that never escalated passed 41 of 49, against 38 of 49 for plan_stall. That's re-drawn plans and Holo sampling, not the arm.
+- **The rule fires on different attempts each run:** it fired on 8 attempts here, against the 12 predicted from plan_stall's repeat-1 logs, and only 4 of those 12 escalated here too. Trajectories diverge before the second trigger.
+- **Cost:** Opus $3.23, about 1.5× plan_stall's per attempt and 0.6× the check arm's; GPU + AWS about $3.5. Attempts took 7.9 minutes on average.
+
+**What we learned:**
+- **Handing stuck attempts to Opus is cheap and does no harm overall,** but on 57 attempts its direct effect is one rescue and one loss.
+- **The second stall trigger is a weak predictor of failure live:** most attempts that tripped it would have passed anyway.
+- **The +5 points over plan_stall are within run-to-run noise:** repeat 1 vs repeat 2 of plan_stall differ by a similar amount.
+
+**Serving incident (fixed before the scored run):**
+- **What happened:** two launches stalled, with Holo requests waiting 400+ s and returning 408 while vLLM sat idle.
+  - Yesterday's runs, with the same code and concurrency, had none.
+  - The Modal function reserved no CPU, so vLLM's front end (request parsing, image decoding) got only its host's spare CPU.
+- **The fix:** `modal_app/vllm_server.py` now reserves `cpu=8.0, memory=32768`.
+  - A load test followed: 34 concurrent six-screenshot requests, 0 errors, about 25–32 s each.
+  - The scored run then had 0 timeouts.
+- **Unchanged:** the model, its revision and every vLLM argument, so outputs aren't affected.
+- **What carried over:** 7 attempts finished before the second stall and are kept. The voided attempts were re-run.
+- **Cost of the two stalled launches:** about $1.85 of Opus (plans for attempts that then timed out) and about $3.50 of GPU and VMs.
+
 ### Costs so far
 
 | Run(s) | Opus | GPU + AWS |
@@ -395,6 +438,7 @@ The bounds below use each task's own costs: logged Opus spend, GPU split by Holo
 | Opus checks every done claim (`g4-check60`) | $4.61 | ~$3 |
 | Aborted misconfigured launch (`g4-check60-noplan`) | $1.29 | ~$2 |
 | Full dev set at 60 steps, two arms (`g4-dev60`) | $13.86 | ~$8.30 (GPU $4.80, VMs $3.30, controller $0.20) |
+| Opus takes over a stuck attempt (`g4-esc60`), plus two stalled launches | $3.23 + ~$1.85 | ~$3.50 + ~$3.50 |
 
 - **Per Holo attempt, GPU and VMs:**
   - about 3.5¢ when a run keeps the GPU busy: in `g4-dev60`, 2.1¢ GPU and 1.5¢ VMs;

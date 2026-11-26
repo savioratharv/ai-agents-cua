@@ -54,7 +54,7 @@ These are not optional.
 | `harness/opus_agent.py` | Opus-alone agent (computer-use tool; also the takeover agent), the shared Opus client, and run-wide Opus spend tracking. |
 | `harness/runner.py` | The runner. See `python -m harness.runner --help`. |
 | `harness/llm.py`, `harness/aws_spot.py`, `harness/uimate.py`, `harness/offline.py` | vLLM client and output limits; spot launches; UI-Mate wrapper; stubs for tests. |
-| `modal_app/vllm_server.py` | vLLM 0.33.0 on one H100. Pinned model revisions; secret `vllm-api-key`; scales to zero after 5 idle minutes. |
+| `modal_app/vllm_server.py` | vLLM 0.33.0 on one H100, with 8 CPUs and 32 GiB reserved for the front end. Pinned model revisions; secret `vllm-api-key`; scales to zero after 5 idle minutes. |
 | `scripts/controller.py` | AWS controller lifecycle: `up`, `sync`, `setup`, `run`, `status`, `fetch`, `stop`, `down`. |
 | `scripts/aws_setup.py` | One-time AWS setup. Dry run by default; `--apply` to create. |
 | `scripts/watch_run.sh`, `scripts/kill_all.py` | Run watcher (stops the GPU when a run ends), emergency stop. |
@@ -138,6 +138,7 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 | `g4-gate60` | `--agent router --run g4-gate60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_gate --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --spot 20 --stagger 3` (needs `OPEN_ROUTER_KEY`; the runner checks it before starting) |
 | `g4-check60` | `--agent router --run g4-check60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --spot 20 --stagger 3` |
 | `g4-dev60` | `--agent router --run g4-dev60 --tasks /home/ubuntu/cua/tasks/g4.json --arms plan_stall plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 22 --ondemand 14 --spot 20 --stagger 3` |
+| `g4-esc60` | `--agent router --run g4-esc60 --tasks /home/ubuntu/cua/tasks/g4.json --arms plan_stall_escalate --repeats 1 --seed-key g4 --max-steps 60 --budget-usd 5.5 --ondemand 14 --spot 20 --stagger 3` (resumed after two stalled launches; move the old `logs/<run>.log` aside before relaunching, or the watcher reads its `finished:` line) |
 
 `g1-holo` (superseded) used the same arguments as `g1-holo-v2`, with Holo's `tool_choice` set to `"auto"` in code.
 
