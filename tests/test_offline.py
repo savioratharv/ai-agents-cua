@@ -757,3 +757,29 @@ def test_escalate_budget_and_runner(tmp_path, monkeypatch):
     row = json.loads((tmp_path / "e" / "summary.jsonl").read_text())
     assert row["status"] == "done" and row["end"] == "DONE" and row["router"]["escalate_step"] is not None
     assert row["router"]["takeover_end"] == "DONE" and row["router"]["takeover_steps"] == 2
+
+
+# -- self-consistency voting (harness/vote.py) ---------------------------------------------------------------
+def test_vote_groups_nearby_clicks_and_keeps_a_real_sample():
+    from harness.vote import same_call, vote
+    c = lambda x, y, name="click": [{"name": name, "args": {"element": "Save", "x": x, "y": y}}]  # noqa: E731
+    replies = [c(600, 400), c(510, 90), c(515, 86), c(508, 92), c(512, 89)]
+    i, size = vote(replies)
+    assert size == 4 and i == 1  # the medoid of the 4 nearby clicks (510, 90), not sample 0
+    assert vote([c(510, 90), c(515, 86), c(700, 700)]) == (0, 2)  # sample 0 kept when it's in the largest group
+    assert vote([c(100, 100), c(500, 500)]) == (0, 1)  # a tie keeps sample 0
+    assert not same_call(c(510, 90)[0], c(510, 90, "double_click")[0])
+    assert same_call({"name": "click", "args": {"x": "85, 526"}}, {"name": "click", "args": {"x": 90, "y": 530}})
+
+
+def test_vote_other_actions_and_empty_replies():
+    from harness.vote import same_reply, vote
+    t = lambda text, enter=False: [{"name": "type", "args": {"text": text, "press_enter": enter}}]  # noqa: E731
+    assert same_reply(t(" Hello "), t("hello")) and not same_reply(t("hello"), t("hello", True))
+    h = lambda keys: [{"name": "hotkey", "args": {"keys": keys}}]  # noqa: E731
+    assert same_reply(h(["Control", "s"]), h("ctrl+s"))
+    done = [{"name": "answer", "args": {"content": "a"}}]
+    assert same_reply(done, [{"name": "answer", "args": {"content": "b"}}])
+    assert vote([[], done, done]) == (1, 2)  # an empty reply never wins over valid ones
+    assert vote([[], []]) == (0, 0)
+    assert not same_reply(done, done + done)  # replies must match call for call
