@@ -1,51 +1,73 @@
-# Full development-set comparison
+# Full development-set comparison — completed
 
-Status: `probe-dev60-v1` launched 2026-11-26 03:05:14 UTC; result pending.
-114 attempts queued on eight worker slots; baselines are not being rerun.
-All rows below target the same 57 tasks × two repeats. Baselines are reused,
-not rerun. See [frozen protocol](PROBE_DEV60_PROTOCOL.md).
+All **114/114 attempts completed**, 57 distinct development tasks × two repeats.
+Run `probe-dev60-v1`, unchanged older Holo Probe. Baselines reused byte-for-byte
+from Atharva's `g4-dev60` at `8a2baee`; neither baseline was rerun.
+See [frozen protocol](PROBE_DEV60_PROTOCOL.md) and committed per-attempt summaries.
 
-| Method | Full passes | API cost | API / success | Source |
-|---|---:|---:|---:|---|
-| Atharva plan_stall | 85/114 | $3.98012 | $0.04682 | g4-dev60 at 8a2baee |
-| Atharva plan_stall_check | 90/114 | $9.88440 | $0.10983 | g4-dev60 at 8a2baee |
-| Our older Holo Probe | Pending | Pending | Pending | probe-dev60-v1 |
+| Method | Full passes | Success rate | API cost | API / success |
+|---|---:|---:|---:|---:|
+| Atharva plan_stall | 85/114 | 74.56% | $3.98012 | $0.04682 |
+| Atharva plan_stall_check | 90/114 | 78.95% | $9.88440 | $0.10983 |
+| Our older Holo Probe | **82/114** | **71.93%** | **$6.09795** | **$0.07437** |
 
-Historical baselines use different initial plans; completion takeover also has
-its preserved late-step allowance. These are development results, not held-out
-OSWorld performance. GPU and AWS expenses will be reported separately.
+Probe did not beat either baseline in full-pass accuracy. It costs 53.2% more
+API than stall and has 58.8% higher API cost per success. It costs 38.3% less
+API than completion takeover, with eight fewer passes. This is a tradeoff
+against completion takeover and an unfavorable point estimate against stall.
+Do not expand unchanged Probe on the strength of the earlier eight-task pilot.
 
-## Progress snapshot — 2026-11-26 03:19 UTC
+Probe has 27 zeros and five partial scores; mean score 75.67%. Full passes mean
+score>=1. All 114 statuses are done; zero voids, capacity waits, agent errors,
+evaluator errors or gave-ups. No missing outcomes or selective reruns remain.
 
-7/114 attempts scored: five full passes, one partial score (0.99624), one zero.
-No terminal agent/evaluator errors; one transient guest connection retry recovered.
-At least $0.50264 API recorded in compact trajectories, including in-flight work
-(17 paid calls). Cleanup watcher active. This incomplete, completion-order-biased
-snapshot does not support ranking methods; the final row remains pending.
+## Paired comparisons and limitations
 
-## Progress snapshot — 2026-11-26 04:24 UTC
+On identical task/repeat keys, Probe versus stall has 12 Probe-only wins and 15
+stall-only wins: difference -2.63 percentage points, task-cluster bootstrap 95%
+CI [-13.16,7.89]. Versus completion takeover: 8 wins and 16 losses, difference
+-7.02 points, CI [-16.67,2.63]. Bootstrap:10,000 resamples of 57 task clusters,
+seed 261126, retaining both repeats. Attempt-level exact McNemar p-values are
+0.7011 and0.1516 respectively; repeats are not independent, so these are
+secondary diagnostics. The data do not establish statistical superiority.
 
-59/114 attempts scored, all status done, no terminal agent/evaluator errors.
-Probe: 42 full passes, three partial scores, 14 zeros. On exactly these 59
-completed task/repeat keys, historical plan_stall passes46 and plan_stall_check48.
-Completed-attempt API: Probe $2.83958, stall $1.85557, check $4.95750.
-Probe is currently behind both in full passes and between them in API cost;
-this is not evidence of superiority. Completion-order selection remains a caveat.
+This is a historical comparison: task IDs, repeats, seed key and nominal 60-step
+settings match, but plans and execution conditions differ. Completion takeover
+retains its upstream late-step allowance. G4 is a selected development set,
+not held-out G5 or a representative OSWorld-wide performance claim.
 
-Including in-flight work, recorded API is at least $3.25761 over110 calls.
-Modal metered GPU $2.54916, other CPU/RAM/network $0.13495 before credits;
-billing may lag. AWS remains separately estimated. Elapsed about79 minutes,
-cleanup watcher active, run continuing under its existing limits.
+Probe's 203 paid calls cost $6.09795 including failures. Of $2.44635 in repair
+spending, $1.41833 (58.0%) went to attempts that did not fully pass. This is an
+association, not a causal measure of wasted repairs. The earlier pilot identified
+false completion reports and unfinished repairs; larger-run causal diagnosis
+requires inspecting matched failure traces before changing the policy.
 
-## Post-run verification — final artifacts pending
+## Completion, cost and shutdown evidence
 
-Modal confirms this run's GPU stopped at 2026-11-26 05:42:57 UTC, zero tasks.
-Local compact sync contains112 scored attempts,81 full passes. Two final outcomes
-are not yet retrieved (873cafdd/r2 and adf5e2c3/r1). Do not label this114/114 complete
-or invent those scores. Even two additional passes would yield83/114, below both
-historical baselines85/114 and90/114. Final API total and stop reason remain pending.
-GPU metered $5.12099, other Modal resources $0.28072 before credits.
-Controller SSH times out; AWS browser session expired, and restricted credentials
-cannot DescribeInstances. Controller/worker final state cannot yet be independently
-verified. Existing automatic cleanup and shutdown were armed; this is not proof
-of their final state. Need restored AWS console access to retrieve final artifacts.
+Runner started 2026-11-26 03:05:14 UTC (Nov 25 10:05:14pm EST) and finished
+05:42:45 UTC (Nov 26 12:42:45am EST), approximately 2 h 37 m 31 s.
+The final log reports `finished: {'done':114,'void':0,'capacity_wait':0,
+'agent_error':0,'eval_error':0,'gave_up':0}` and API spend $6.10 over 203 calls.
+
+The completion watcher stopped the Modal GPU at 05:42:57 UTC, **12 seconds after
+normal completion**. It did not stop on an error or the 06:34 deadline.
+Watcher log: `Stopped worker instances: []` and `WATCHER_FINISHED`.
+The runner had already terminated its workers. Controller then shut down.
+
+Local sync stopped at 112 rows; the final two results remained safely on the
+controller:873cafdd/r2 passed and adf5e2c3/r1 failed. AWS console access expired,
+delaying final retrieval. After access was restored, the existing controller
+was briefly restarted solely to fetch artifacts, with a 10-minute shutdown
+backstop. All 114 results and final logs were recovered; no GPU or experiment
+was restarted. AWS query found zero active run-tagged workers; retrieval
+controller was immediately shut down again. AWS console independently verified the controller Stopped after retrieval.
+
+Metered Modal GPU: $5.12099; CPU/RAM/network: $0.28072; total $5.40171 before credits.
+AWS billing is inaccessible; allow $1–$3 for run/controller/worker/storage/IP
+charges and brief retrieval, not an invoice reconciliation. Estimated total
+$12.50–$14.50 including API, within the $26 run reservation. Persistent retained
+storage is separate from stopped compute. GPU costs remain separate from the
+method's API comparison, as requested for the local-model use case.
+
+The 30-second utilization check during execution measured 100% GPU activity at
+all 15 samples. This documents that window, not perfect whole-run efficiency.

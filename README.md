@@ -51,10 +51,13 @@ completion takeover 9/16 ($2.28481). Probe did not beat the cheaper control;
 one takeover pass needed the preserved 63-step allowance. Physical API $3.46425,
 GPU $3.21973, other Modal $0.17460, AWS estimated $0.70–$1.20. Compute stopped.
 
-Running: [full 57-task Probe evaluation](PROBE_DEV60_PROTOCOL.md), reusing
-Atharva's existing 114-attempt baselines and running only unchanged Holo Probe.
-[Comparison table](PROBE_DEV60_RESULTS.md): existing rows 85/114 and 90/114;
-our new row is pending. Launched 2026-11-26 03:05 UTC, eight worker slots.
+Completed: [full 57-task Probe evaluation](PROBE_DEV60_RESULTS.md),114 attempts.
+Our unchanged Holo Probe passed **82/114**, $6.09795 API ($0.07437/success).
+Reused Atharva baselines: stall85/114, $3.98012; completion takeover90/114,
+$9.88440. **Probe did not beat either in accuracy**, and stall is cheaper.
+All114 scored with zero infrastructure errors. GPU stopped12seconds after normal
+completion. GPU$5.12099, other Modal$0.28072, AWS estimated$1–$3, separately.
+Historical plans/execution differ; this is development evidence, not G5.
 
 Completed follow-up: [saved-document contract pilot results](CONTRACT_PILOT_RESULTS.md).
 Eight scored attempts: evidence 2/4 vs shared-plan control 1/4, both $0.16892

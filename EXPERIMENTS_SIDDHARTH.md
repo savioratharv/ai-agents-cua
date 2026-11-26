@@ -863,3 +863,15 @@ stops GPU/workers and advances controller shutdown to three minutes after finish
 Compact JSON/log sync active. Modal preflight compute usage ~$13.59 before credits,
 free storage excluded. AWS billing unavailable; costs remain estimates.
 See PROBE_DEV60_PROTOCOL.md and PROBE_DEV60_RESULTS.md. No claim of superiority.
+
+### Full Probe evaluation completed, November26 2026 00:42:45 EST
+
+Final114/114 scored,82 full passes, five partials,27 zeros; no infrastructure
+errors or voids. API$6.09795/203 calls, $0.07437 per success. Reused baselines
+85/114 at$3.98012 and90/114 at$9.88440. Probe did not beat either accuracy;
+stall is also cheaper. GPU stopped automatically12seconds after normal finish,
+not due to errors or deadline. Metered GPU$5.12099, other Modal$0.28072;
+AWS estimated$1–$3. See PROBE_DEV60_RESULTS.md for paired uncertainty/caveats.
+Local sync missed last two rows. Recovered all final artifacts through a brief
+controller-only restart after expired AWS console access was restored; no paid
+model reruns. Queried zero active run workers, then shut controller down again.
