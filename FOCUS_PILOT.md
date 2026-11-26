@@ -38,3 +38,10 @@ after180s retrieval window. No duplicate project workers found before launch.
 Keep only if Calc is repaired without regressions, excessive steps or repairs;
 otherwise discard or diagnose. Even4/4 would not prove superiority to teammates.
 No larger evaluation is automatically justified by this selected four-task pilot.
+
+## Progress check (2026-11-26 23:17 UTC)
+
+All four attempts launched on separate slots. Terminal, multi-app and Chrome
+passed in4,8,15steps with zero incremental Opus calls. Calc reached58steps
+with repeated sheet switching; the prompt-only focus intervention is not yet
+a success. Existing60stepcap and20mincleanup remain unchanged.
