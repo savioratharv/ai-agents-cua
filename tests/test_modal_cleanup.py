@@ -8,6 +8,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import modal_cleanup
 
 
+@pytest.fixture(autouse=True)
+def no_wait(monkeypatch):
+    monkeypatch.setattr(modal_cleanup.time, "sleep", lambda _: None)
+
+
 def row(state='stopped', tasks='0', app_id='ap-pilot', description='cua-vllm-holo'):
     return dict(state=state, tasks=tasks, app_id=app_id, description=description)
 
@@ -43,3 +48,11 @@ def test_inventory_failure_is_not_success(monkeypatch):
         raise subprocess.TimeoutExpired('modal', 30)
     monkeypatch.setattr(modal_cleanup.subprocess, 'run', run)
     assert not modal_cleanup.stop_app('modal', 'cua-vllm-holo')
+
+
+def test_delayed_state_propagation_is_rechecked(monkeypatch):
+    snapshots=iter([[row('deployed','1')],[row('deployed','1')],[row()]])
+    def run(cmd,**kwargs):
+        return SimpleNamespace(stdout=json.dumps(next(snapshots)) if cmd[2]=='list' else '',returncode=0)
+    monkeypatch.setattr(modal_cleanup.subprocess,'run',run)
+    assert modal_cleanup.stop_app('modal','cua-vllm-holo')

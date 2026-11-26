@@ -1,6 +1,7 @@
 """Stop the named pilot deployment and verify state, including racing stops."""
 import json
 import subprocess
+import time
 
 
 def stop_app(modal, app):
@@ -24,8 +25,13 @@ def stop_app(modal, app):
                                    capture_output=True, check=False, timeout=30)
                 except subprocess.TimeoutExpired:
                     pass  # A timeout may still have stopped the app; verify below.
-        final = inventory()
-        # Absence alone is not proof that an app was stopped in this workspace.
-        return bool(final) and all(stopped(row) for row in final)
+        # Modal can briefly report the old state after a successful stop.
+        for attempt in range(4):
+            final = inventory()
+            if final and all(stopped(row) for row in final):
+                return True
+            if attempt < 3:
+                time.sleep(2)
+        return False
     except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError):
         return False
