@@ -22,3 +22,17 @@ No terminal agent/evaluator errors; one transient guest connection retry recover
 At least $0.50264 API recorded in compact trajectories, including in-flight work
 (17 paid calls). Cleanup watcher active. This incomplete, completion-order-biased
 snapshot does not support ranking methods; the final row remains pending.
+
+## Progress snapshot — 2026-11-26 04:24 UTC
+
+59/114 attempts scored, all status done, no terminal agent/evaluator errors.
+Probe: 42 full passes, three partial scores, 14 zeros. On exactly these 59
+completed task/repeat keys, historical plan_stall passes46 and plan_stall_check48.
+Completed-attempt API: Probe $2.83958, stall $1.85557, check $4.95750.
+Probe is currently behind both in full passes and between them in API cost;
+this is not evidence of superiority. Completion-order selection remains a caveat.
+
+Including in-flight work, recorded API is at least $3.25761 over110 calls.
+Modal metered GPU $2.54916, other CPU/RAM/network $0.13495 before credits;
+billing may lag. AWS remains separately estimated. Elapsed about79 minutes,
+cleanup watcher active, run continuing under its existing limits.
