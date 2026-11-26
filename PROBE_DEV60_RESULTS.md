@@ -14,3 +14,11 @@ not rerun. See [frozen protocol](PROBE_DEV60_PROTOCOL.md).
 Historical baselines use different initial plans; completion takeover also has
 its preserved late-step allowance. These are development results, not held-out
 OSWorld performance. GPU and AWS expenses will be reported separately.
+
+## Progress snapshot — 2026-11-26 03:19 UTC
+
+7/114 attempts scored: five full passes, one partial score (0.99624), one zero.
+No terminal agent/evaluator errors; one transient guest connection retry recovered.
+At least $0.50264 API recorded in compact trajectories, including in-flight work
+(17 paid calls). Cleanup watcher active. This incomplete, completion-order-biased
+snapshot does not support ranking methods; the final row remains pending.
