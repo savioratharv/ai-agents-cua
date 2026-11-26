@@ -26,6 +26,7 @@ import json
 import logging
 import os
 import queue
+import random
 import signal as _signal
 import sys
 import threading
@@ -154,6 +155,15 @@ class Runner:
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
+            if arm in ("paired_stall", "paired_check"):
+                from harness.paired_comparator import PairedComparator
+                from harness.opus_agent import OpusAgent
+                make_opus = (lambda n: OpusAgent(make_opus_client(), calls,
+                             effort=self.args.effort, max_steps=n)) if arm == "paired_check" else None
+                return PairedComparator(holo, advisor,
+                    "plan_stall_check" if arm == "paired_check" else "plan_stall",
+                    seed=seed, max_steps=self.args.max_steps, make_opus=make_opus,
+                    shared_plan_dir=str(self.out / "shared_plans"))
             if arm in ("contract_control", "contract_evidence"):
                 from harness.contract_router import ContractRouter
                 return ContractRouter(holo, advisor, seed=seed, evidence=arm == "contract_evidence",
@@ -208,7 +218,7 @@ class Runner:
             agent.probe = DocumentProbe(env.controller.http_server)
         (d / "step_0.png").write_bytes(obs["screenshot"])
         steps, done, last = 0, False, None
-        while not done and steps < self.args.max_steps and not self.stop.is_set():
+        while not done and steps < self.args.max_steps + getattr(agent, "extra_steps", 0) and not self.stop.is_set():
             ts = time.time()
             try:
                 response, actions = agent.predict(config["instruction"], obs)
@@ -359,6 +369,8 @@ class Runner:
         attempts = load_attempts(Path(self.args.tasks), self.args.repeats, self.args.task_limit, self.args.only,
                                  self.args.arms)
         todo = [a for a in attempts if not (self.out / a.task / a.tag / "result.json").exists()]
+        if self.args.queue_seed is not None:
+            random.Random(self.args.queue_seed).shuffle(todo)
         for a in todo:
             self.q.put(a)
         slots = [("on-demand", i) for i in range(self.args.ondemand)] + \
@@ -430,6 +442,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--arms", nargs="*", help="router: arms to interleave in one queue (harness.router.ARMS)")
     ap.add_argument("--shared-checkpoint-plan", action="store_true", help="paired arms share one Opus plan with observable checkpoints")
     ap.add_argument("--p-random", type=float, default=0.0, help="router arm 'random': advice probability per step")
+    ap.add_argument("--queue-seed", type=int, help="shuffle the attempt queue reproducibly")
     ap.add_argument("--seed-key", help="seed Holo by this key instead of the run name (pairs arms across runs)")
     ap.add_argument("--effort", choices=["low", "medium", "high"], help="opus: output_config.effort (default: model default)")
     ap.add_argument("--budget-usd", type=float, default=100.0, help="opus: stop the run once spend passes this")

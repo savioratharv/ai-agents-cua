@@ -38,7 +38,7 @@ from harness.holo_agent import TOOLS as HOLO_TOOLS
 from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_inspect", "contract_control", "contract_evidence")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_inspect", "contract_control", "contract_evidence", "paired_stall", "paired_check")
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 

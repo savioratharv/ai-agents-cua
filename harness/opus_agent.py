@@ -43,7 +43,7 @@ PRICE = {"input": 4.4e-6, "output": 22e-6, "cache_read": 0.22e-6, "cache_write":
 
 SYSTEM_PROMPT = """You are a computer-use agent operating an Ubuntu 22.04 desktop (GNOME) to complete the user's task.
 
-After every action you receive a new screenshot automatically, so you never need to request one. Each reply counts as one step, and you have at most 30 steps.
+After every action you receive a new screenshot automatically, so you never need to request one. Each reply counts as one step, and you have at most {max_steps} steps.
 
 When the task is complete, reply with a short report and no tool call; if the task asks for information, include it there. If the task is impossible in this environment, call `infeasible` with the reason. Do not finish until you have checked on screen that the task is actually done."""
 
@@ -80,8 +80,10 @@ def make_client() -> anthropic.Anthropic:
 
 class OpusAgent:
     def __init__(self, client: anthropic.Anthropic, log: CallLog, model: str = MODEL, effort: str | None = None,
-                 screen_size=(1920, 1080), max_tokens: int = 16000, retries: int = 6):
+                 screen_size=(1920, 1080), max_tokens: int = 16000, retries: int = 6, max_steps: int = 30):
         self.client, self.log, self.model, self.effort = client, log, model, effort
+        self.system = SYSTEM_PROMPT.format(max_steps=max_steps)
+        self.usd = 0.0
         self.width, self.height = screen_size
         self.sx, self.sy = screen_size[0] / SCALED[0], screen_size[1] / SCALED[1]
         self.max_tokens, self.retries = max_tokens, retries
@@ -195,7 +197,7 @@ class OpusAgent:
         raise ValueError(f"unknown computer action {act}")
 
     def _call(self) -> anthropic.types.beta.BetaMessage:
-        kwargs = dict(model=self.model, max_tokens=self.max_tokens, system=SYSTEM_PROMPT, tools=TOOLS,
+        kwargs = dict(model=self.model, max_tokens=self.max_tokens, system=self.system, tools=TOOLS,
                       messages=self.messages, betas=[BETA])
         if self.effort:
             kwargs["output_config"] = {"effort": self.effort}
@@ -220,6 +222,7 @@ class OpusAgent:
                 with _spend_lock:
                     SPEND["usd"] += cost
                     SPEND["calls"] += 1
+                self.usd += cost
                 self.log.calls.append({"latency_s": round(time.time() - t0, 3), "prompt_tokens": u.input_tokens,
                                        "completion_tokens": u.output_tokens, "cached_tokens": read,
                                        "cache_write_tokens": write, "cost_usd": round(cost, 5),
