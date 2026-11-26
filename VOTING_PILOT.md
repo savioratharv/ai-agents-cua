@@ -23,7 +23,7 @@ calls agree regardless of content. These are heuristic votes, not verified
 correctness. Don't infer successful completion from agreement. Candidate prompt
 changes are deferred until this plain integration is measured.
 
-Follow-up hypotheses (not implemented): give candidates the same current subgoal
+Follow-up hypotheses (screened subsequently; see VOTE_COMPONENT_RESULTS.md): give candidates the same current subgoal
 and latest observed evidence; diversify execution strategies rather than jittering
 coordinates; vote over intended state change before selecting a concrete action;
 use disagreement to request cheap observation, not automatically paid repair.

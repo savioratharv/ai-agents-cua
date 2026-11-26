@@ -16,8 +16,8 @@ guessed coordinates, evaluator access, or calls to another model in the plan.
 
 class SimpleProbe(Router):
     def __init__(self, *args, **kwargs):
-        kwargs.pop('shared_plan_dir', None)
-        super().__init__(*args, arm='holo_pixel_repair', shared_plan_dir=None, **kwargs)
+        cache = kwargs.pop('shared_plan_dir', None)
+        super().__init__(*args, arm='holo_pixel_repair', shared_plan_dir=cache, **kwargs)
 
     def reset(self, *args, **kwargs):
         super().reset(*args, **kwargs)

@@ -64,3 +64,13 @@ def test_real_report_path_repair_handoff_preserves_actions():
     assert r.stats['handoffs']==1
     assert any('repair destination' in str(m) for m in h.messages)
     assert len(r.history)==3
+
+
+def test_same_run_can_reuse_full_detailed_plan(tmp_path):
+    r,h,a=make([reply(1,'ON_TRACK')]);r.shared_plan_dir=str(tmp_path)
+    r.predict('Task',{'screenshot':png('a')})
+    r2,h2,a2=make([reply(1,'ON_TRACK')]);r2.shared_plan_dir=str(tmp_path)
+    r2.predict('Task',{'screenshot':png('a')})
+    assert not a2.asked and r2.plan==r.plan
+    assert r2.stats['shared_plan_reused']==1 and r2.stats['opus_usd']==0
+    assert r2.stats['shared_plan_usd']==r.stats['opus_usd']

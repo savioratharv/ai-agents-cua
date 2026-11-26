@@ -155,10 +155,13 @@ class Runner:
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
-            if arm in ("simple_probe", "simple_probe_vote"):
+            if arm in ("simple_probe", "simple_probe_vote", "simple_probe_combo"):
                 holo.vote = 5 if arm == "simple_probe_vote" else 1
+                if arm == "simple_probe_combo":
+                    holo.candidate_policy = {name: True for name in self.args.candidate_policy}
                 from harness.simple_probe import SimpleProbe
-                return SimpleProbe(holo, advisor, seed=seed, max_steps=self.args.max_steps)
+                cache = str(self.out / "simple_plan_cache") if self.args.shared_checkpoint_plan else None
+                return SimpleProbe(holo, advisor, seed=seed, max_steps=self.args.max_steps, shared_plan_dir=cache)
             if arm == "scoped_guard":
                 from harness.scoped_guard import ScopedGuard
                 return ScopedGuard(holo, advisor, seed=seed, max_steps=self.args.max_steps)
@@ -451,6 +454,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--agent", choices=["holo", "uimate", "opus", "router", "stub"], required=True)
     ap.add_argument("--arms", nargs="*", help="router: arms to interleave in one queue (harness.router.ARMS)")
     ap.add_argument("--shared-checkpoint-plan", action="store_true", help="paired arms share one Opus plan with observable checkpoints")
+    ap.add_argument("--candidate-policy", nargs="+", choices=["subgoal", "diverse", "adaptive", "strict", "inspect"], default=["adaptive"])
     ap.add_argument("--p-random", type=float, default=0.0, help="router arm 'random': advice probability per step")
     ap.add_argument("--queue-seed", type=int, help="shuffle the attempt queue reproducibly")
     ap.add_argument("--seed-key", help="seed Holo by this key instead of the run name (pairs arms across runs)")

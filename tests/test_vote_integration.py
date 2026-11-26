@@ -31,3 +31,13 @@ def test_vote_one_remains_default():
     h=HoloAgent(FakeClient([_resp(tool_calls=[_call(0,'wait')])]),CallLog())
     result,_=h.predict('Task',{'screenshot':png('a')})
     assert 'vote' not in json.loads(result)
+
+
+def test_adaptive_live_path_keeps_only_selected_sample():
+    response=_resp(tool_calls=[])
+    response.choices=[_resp(tool_calls=[_call(i,'click',element='OK',x=500+i,y=500,
+                      progress=dict(status='ON_TRACK',checkpoint='stage',evidence='visible'))]).choices[0] for i in range(3)]
+    h=HoloAgent(FakeClient([response]),CallLog());h.candidate_policy={'adaptive':True};h.check_progress=True
+    result,actions=h.predict('Task',{'screenshot':png('a')})
+    assert json.loads(result)['vote']['n']==3
+    assert len(actions)==1 and len(h.messages[-1]['tool_calls'])==1

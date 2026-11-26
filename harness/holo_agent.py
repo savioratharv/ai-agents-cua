@@ -116,6 +116,7 @@ class HoloAgent:
         if vote not in (1, 5):
             raise ValueError("vote must be 1 or 5")
         self.vote = vote
+        self.candidate_policy = None
         self.seed = 0
         self.reset()
 
@@ -271,14 +272,22 @@ class HoloAgent:
         self.observe(instruction, obs)
         self.turn += 1
         self.finish_call = None
-        resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=self.precondition_tools or (PROGRESS_TOOLS if self.check_progress else TOOLS),
-                    tool_choice=self.tool_choice, temperature=self.temperature, seed=self.seed * 1000 + self.turn,
-                    **({"n": self.vote} if self.vote > 1 else {}))
-        pick, group = 0, 1
-        if self.vote > 1:
-            from harness.vote import parse_message, vote
-            pick, group = vote([parse_message(c.message) for c in resp.choices])
-        msg = resp.choices[pick].message
+        request = dict(model=self.model, messages=self.messages,
+                       tools=self.precondition_tools or (PROGRESS_TOOLS if self.check_progress else TOOLS),
+                       tool_choice=self.tool_choice, temperature=self.temperature,
+                       seed=self.seed * 1000 + self.turn)
+        vote_metadata = None
+        if self.candidate_policy is not None:
+            from harness.candidate_generation import sample_candidates
+            msg, vote_metadata = sample_candidates(self.client, self.log, request, **self.candidate_policy)
+        else:
+            resp = chat(self.client, self.log, **request, **({"n": self.vote} if self.vote > 1 else {}))
+            pick, group = 0, 1
+            if self.vote > 1:
+                from harness.vote import parse_message, vote
+                pick, group = vote([parse_message(c.message) for c in resp.choices])
+                vote_metadata = {"pick": pick, "group": group, "n": len(resp.choices)}
+            msg = resp.choices[pick].message
         calls = list(msg.tool_calls or [])
         self.messages.append({"role": "assistant", "content": msg.content or "",
                               "tool_calls": [{"id": c.id, "type": "function",
@@ -318,6 +327,6 @@ class HoloAgent:
         response = json.dumps({"reasoning": reasoning_of(msg), "content": msg.content or "", "calls": parsed,
                                **({"preconditions": self.last_preconditions} if self.precondition_tools is not None else {}),
                                **({"raw_progress": self.last_progress_raw} if self.check_progress else {}),
-                               **({"vote": {"pick": pick, "group": group, "n": len(resp.choices)}} if self.vote > 1 else {})},
+                               **({"vote": vote_metadata} if vote_metadata is not None else {})},
                               ensure_ascii=False)
         return response, actions or ["WAIT"]

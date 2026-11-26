@@ -40,7 +40,7 @@ from harness.local_plan import LOCAL_PLAN_GUIDE
 from harness.repair_coordinates import pixel_tools, to_holo_coordinates
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect", "contract_control", "contract_evidence", "paired_stall", "paired_check", "transition_guard", "scoped_guard", "simple_probe", "simple_probe_vote")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect", "contract_control", "contract_evidence", "paired_stall", "paired_check", "transition_guard", "scoped_guard", "simple_probe", "simple_probe_vote", "simple_probe_combo")
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 

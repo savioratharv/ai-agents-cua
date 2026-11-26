@@ -15,6 +15,18 @@
 
 The setup table below describes the original experiments. The checkpoint smoke tests on this branch use t3.medium workers and a single Modal L40S; each result section records its own configuration. See [experiment notes](EXPERIMENTS_SIDDHARTH.md) for commands, safeguards, and interrupted-run accounting.
 
+## Latest small voting test (2026-11-26)
+
+**Do not promote this variant yet.** Detailed Opus plan + Holo five-sample voting
++ bounded repair passed **3/4**, costing **$0.18640 API ($0.06213/success)**;
+the preceding non-voting Simple Probe passed4/4 at$0.19195. Calc unanimously
+voted to type into the wrong focus and corrupted a source header despite correct
+pivots. Six frozen-screen component tests found no clear action-quality gain;
+adaptive sampling used20% fewer candidates but more requests, so GPU savings
+remain unproven. No combined or larger run started. See
+[complete small-test report](VOTE_COMPONENT_RESULTS.md),
+[Calc diagnosis](VOTE_CALC_DIAGNOSIS.md), and committed summaries.
+
 ## Setup at a glance
 
 | Piece | What we use |
