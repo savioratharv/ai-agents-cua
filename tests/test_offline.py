@@ -782,3 +782,20 @@ def test_local_plan_still_repairs_and_hands_back_executed_actions():
                 if c['id'].startswith('repair_')]
     assert len(external) == 3
     assert 'does not prove the problem is fixed' in json.dumps(h.messages)
+
+
+def test_pixel_repair_executes_converted_action_and_retains_holo_history():
+    r, h, a = _router('holo_pixel_repair', [
+        _resp(tool_calls=[_call(1, 'wait', progress=_progress('ON_TRACK'))])],
+        ['checkpoint plan', '{"name":"click","args":{"element":"target","x":640,"y":360}}'])
+    r._stall_signal = lambda _: None
+    r.predict('Task', {'screenshot': png('start')})
+    r._start_local_repair('visible failure')
+    response, actions = r.predict('Task', {'screenshot': png('wrong')})
+    assert actions == ['import pyautogui; pyautogui.click(960, 540)']
+    assert r.stats['plan'] == 1 and r.stats['repair_actions'] == 1
+    assert '"x": 500' in r.history[-1]
+    adapter = next(e for e in json.loads(response)['router'] if 'coordinate_adapter' in e)
+    assert adapter['pixel_args']['x'] == 640 and adapter['normalized_args']['x'] == 500
+    external = [c for m in h.messages for c in m.get('tool_calls', []) if c['id'].startswith('repair_')]
+    assert json.loads(external[-1]['function']['arguments'])['x'] == 500

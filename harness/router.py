@@ -37,9 +37,10 @@ from PIL import Image
 from harness.holo_agent import TOOLS as HOLO_TOOLS
 from harness.llm import CallLog, ModelUnavailable
 from harness.local_plan import LOCAL_PLAN_GUIDE
+from harness.repair_coordinates import pixel_tools, to_holo_coordinates
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
-ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_local_plan", "holo_inspect", "contract_control", "contract_evidence", "paired_stall", "paired_check")
+ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect", "contract_control", "contract_evidence", "paired_stall", "paired_check")
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 
@@ -123,6 +124,16 @@ If the visible problem is repaired and the smaller model can continue, return
 Otherwise return exactly one JSON object {"name": "tool name", "args": {"tool arguments"}}.
 No markdown. Available tools:
 """ + json.dumps([t for t in HOLO_TOOLS if t["function"]["name"] not in ("answer", "infeasible")])
+PIXEL_REPAIR_PROMPT = """You temporarily control an Ubuntu desktop to repair a visibly off-track task.
+Choose exactly ONE next action using the supplied tool schema. Output coordinates in screenshot
+PIXELS: x=0..1279, y=0..719, on the supplied 1280x720 image. Do not normalize output coordinates.
+Use only the screenshot, task, plan and action history. Do not treat attempted actions as successful.
+Do not finish the task or provide arbitrary code.
+If the visible problem is repaired and the smaller model can continue, return
+{"handoff": true, "state": "visible evidence and next unfinished plan step"}.
+Otherwise return exactly one JSON object {"name": "tool name", "args": {"tool arguments"}}.
+No markdown. Available tools:
+""" + json.dumps(pixel_tools())
 _PLAN_LOCK = threading.Lock()
 
 
@@ -239,7 +250,7 @@ class Router:
 
     def reset(self, *args, **kwargs) -> None:
         self.holo.reset(*args, **kwargs)
-        self.holo.check_progress = self.arm in ("holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_local_plan", "holo_inspect")
+        self.holo.check_progress = self.arm in ("holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect")
         self.rubric = {}
         self.checkpoint_evidence = {}
         self.repair_calls = 0
@@ -290,7 +301,7 @@ class Router:
         These are model reports, not a deterministic UI verifier. Missing metadata
         never provides the second observation needed to escalate.
         """
-        if self.arm not in ("holo_probe", "holo_local_plan", "holo_inspect"):
+        if self.arm not in ("holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect"):
             return False
         key = (kind, checkpoint)
         # A report in the same turn must not erase a pending independent stall.
@@ -328,13 +339,13 @@ class Router:
         return True
 
     def _repair(self, instruction: str, obs: dict):
-        prompt = REPAIR_PROMPT
-        if self.arm in ("holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_local_plan", "holo_inspect"):
+        prompt = PIXEL_REPAIR_PROMPT if self.arm == "holo_pixel_repair" else REPAIR_PROMPT
+        if self.arm in ("holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect"):
             prompt += ("\nThe trigger is an UNVERIFIED Holo report or cheap stall signal. Diagnose it from "
                        "the current screenshot and choose the first repair action in this same response. "
                        "If no repair is warranted, hand back. All recent action coordinates are normalized "
                        "0..1000 in both axes, not 1280x720 pixels.")
-        if self.arm in ("holo_guarded", "holo_probe", "holo_local_plan", "holo_inspect"):
+        if self.arm in ("holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect"):
             self.repair_calls += 1
             self.stats["repair_calls"] = self.repair_calls
         if self.arm == "holo_inspect":
@@ -364,7 +375,7 @@ class Router:
                            f"Recent actions (attempts, not proof of success):\n{self._recent(8 if self.arm == "holo_inspect" else 20)}\n"
                            f"Repair actions remaining: {self.repair_left}", obs["screenshot"])
         try:
-            choice = parse_repair(reply) if self.arm in ("holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_local_plan", "holo_inspect") else json.loads(reply)
+            choice = parse_repair(reply) if self.arm in ("holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect") else json.loads(reply)
             if choice.get("handoff") is True:
                 if self.arm == "holo_inspect":
                     if (choice.get("status") not in ("RECOVERED", "UNRESOLVED") or
@@ -392,6 +403,11 @@ class Router:
             name, args = choice["name"], choice["args"]
             if not isinstance(args, dict):
                 raise ValueError("Repair arguments must be an object")
+            if self.arm == "holo_pixel_repair":
+                pixel_args = args
+                args = to_holo_coordinates(name, args)
+                self.events.append({"coordinate_adapter": "pixels_to_holo", "pixel_args": pixel_args,
+                                    "normalized_args": args})
             action = self.holo.record_external_action(instruction, obs, name, args)
         except (ValueError, KeyError, TypeError, AttributeError):
             self.stats["repair_invalid"] += 1
@@ -416,7 +432,7 @@ class Router:
             self.stats["local_plan"] = 1
             self.events.append({"local_plan": "scaffold-v1", "opus_plan_calls": 0})
 
-        if self.arm in ("plan", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_inspect") and self.step == 0:
+        if self.arm in ("plan", "plan_stall", "checkpoint", "checkpoint_takeover", "holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_pixel_repair", "holo_inspect") and self.step == 0:
             prompt = (RUBRIC_PLAN_PROMPT if self.arm == "rubric_repair" else
                       CHECKPOINT_PLAN_PROMPT if self.shared_plan_dir else PLAN_PROMPT)
             # Same initial plan for paired arms, generated only once. Cache is scoped to this run.
@@ -452,7 +468,7 @@ class Router:
                     "a report of intended actions is not evidence. Missing reports require correction "
                     "in your next ordinary action call, not a request for Opus.")
 
-        local_monitor = self.arm in ("holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_local_plan", "holo_inspect")
+        local_monitor = self.arm in ("holo_checkpoint", "rubric_repair", "holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect")
         if local_monitor and self.step > 0:
             signal = self._stall_signal(png)
             # No elapsed-step-only escalation: use actual repetition or still-screen evidence.
@@ -464,7 +480,7 @@ class Router:
                 reason = "Unverified stall signal: " + signal
                 if not self._defer_for_inspection("stall", reason, signal):
                     self._start_local_repair(reason)
-            elif (self.arm in ("holo_probe", "holo_local_plan", "holo_inspect") and not signal and self.inspection_pending
+            elif (self.arm in ("holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect") and not signal and self.inspection_pending
                   and self.inspection_pending["key"][0] == "stall"):
                 self.inspection_pending = None
 
@@ -541,7 +557,7 @@ class Router:
             self.stats["holo_checks"] += 1
             self.stats["holo_missing"] += progress is None
             status = progress["status"] if progress else "UNCERTAIN"
-            if self.arm in ("holo_guarded", "holo_probe", "holo_local_plan", "holo_inspect") and progress is None:
+            if self.arm in ("holo_guarded", "holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect") and progress is None:
                 status = "MISSING"
                 self.holo.note = "Missing/invalid progress metadata. Include checkpoint, status and visible evidence in your next ordinary action; absence is not task failure."
             self.stats["holo_not_met"] += status == "NOT_MET"
@@ -568,11 +584,11 @@ class Router:
                                   (self.arm != "rubric_repair" or valid_rubric_report) else 0)
             self.events.append({"holo_checkpoint": progress or {"status": status, "evidence": "missing or invalid report"},
                                 "step": self.step})
-            if (self.arm in ("holo_probe", "holo_local_plan", "holo_inspect") and status in ("MET", "ON_TRACK") and
+            if (self.arm in ("holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect") and status in ("MET", "ON_TRACK") and
                     self.inspection_pending and self.inspection_pending["key"][0] == "report"):
                 self.inspection_pending = None
             report_due = status == "NOT_MET" or self.uncertain_run >= 2
-            if self.arm in ("holo_probe", "holo_local_plan", "holo_inspect") and status == "UNCERTAIN":
+            if self.arm in ("holo_probe", "holo_pixel_repair", "holo_local_plan", "holo_inspect") and status == "UNCERTAIN":
                 report_due = True  # first explicit uncertainty gets a cheap inspection
             if (self.stats["takeovers"] < 2 and (self.arm != "rubric_repair" or self.repair_calls < 6)
                     and self.step - 1 - self.last_advice_step >= COOLDOWN and report_due):

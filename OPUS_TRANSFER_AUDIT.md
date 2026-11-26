@@ -51,3 +51,31 @@ Offline validation: 49 tests passed in tests/test_offline.py, including new test
 for zero initial Opus calls, explicit plan retention/reset, unchanged repair burst,
 and executed-action handback. Two existing runner tests could not run successfully
 because local OSWorld example JSON files are absent. No live benchmark claim.
+
+## Follow-up from the local planning pilot
+
+The live ablation did not meet its target: seven scores recovered, five passes,
+two failures; even a final VLC pass would leave it below historical 7/8. See
+LOCAL_PLAN_PILOT.md for complete limitations. Do not expand it as-is.
+
+The Calc repair trajectory explicitly describes a pixel/normalized-coordinate
+mistake. A separate `holo_pixel_repair` arm now preserves the original Holo Probe
+planning, detection, action allowance and handback, but requests repair coordinates
+in the advisor screenshot's 1280x720 pixel space. A strict adapter converts them to
+Holo coordinates and logs both representations. Invalid/noninteger/out-of-range
+coordinates are rejected, never guessed or clamped. This matches the coordinate
+convention of Opus-alone; it still uses the existing JSON advisor interface, NOT
+the native Anthropic computer tool. No native-tool equivalence or accuracy gain is
+claimed. This arm has NOT been live-tested or selected for a larger run.
+
+Offline validation: 14 adapter/shutdown tests passed and 50 router/offline tests
+passed (two local fixture-dependent runner tests deselected). The actual current
+controller deployment has only the earlier pilot code, whose 80 tests passed;
+the new adapter has not been synced or run there. Tests establish coordinate
+conversion and history consistency, not that Opus will locate the right object.
+
+The watcher now supports `--shutdown-delay 180`: cleanup completes first, then
+it sleeps before invoking `shutdown -h now`. Future launches must use this option
+without an external `shutdown -h +3` suffix, and retain an independent hard timer.
+Tests cover ordering and refusal to power off early after a cleanup exception.
+This change cannot recover already-missed artifacts or prove current cloud state.

@@ -1,5 +1,6 @@
 """Run watcher on the controller; independent of laptop connectivity."""
 import os
+import argparse
 import json
 from pathlib import Path
 import subprocess
@@ -8,7 +9,14 @@ import time
 if os.geteuid() == 0:
     sys.exit('Run this watcher as the runner user (ubuntu), not root: tmux sockets and Modal credentials are user-scoped.')
 ROOT=Path(__file__).resolve().parents[1]
-run=sys.argv[1]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('run')
+parser.add_argument('--shutdown-delay', type=int, default=None,
+                    help='After cleanup, allow this many seconds for fetching before powering off')
+args = parser.parse_args()
+if args.shutdown_delay is not None and not 0 <= args.shutdown_delay <= 600:
+    parser.error('--shutdown-delay must be between 0 and 600 seconds')
+run=args.run
 log=ROOT/'logs'/f'{run}.log'
 while True:
     alive=subprocess.run(['tmux','has-session','-t',run],capture_output=True).returncode==0
@@ -37,3 +45,11 @@ while True:
     time.sleep(10)
 subprocess.run([sys.executable,str(ROOT/'scripts/stop_pilot.py'),run],check=True)
 print('WATCHER_FINISHED',flush=True)
+
+if args.shutdown_delay is not None:
+    # shutdown -h +N creates pam_nologin immediately when N <= 5, blocking
+    # the very SSH retrieval window we are trying to provide. Delay invocation.
+    # The independent deadline/controller backstop must remain armed separately.
+    print(f'FETCH_WINDOW_SECONDS={args.shutdown_delay}', flush=True)
+    time.sleep(args.shutdown_delay)
+    subprocess.run(['sudo', 'shutdown', '-h', 'now'], check=True)
