@@ -20,9 +20,15 @@ Schema: {{"plan":"numbered execution plan including saving and UI inspection",
 count operations count matched XML nodes; text_contains checks one matched node contains
 expected text; attribute_equals requires every matched node's DIRECT attribute equal
 expected. It does not resolve style inheritance. XPath is Python ElementTree subset,
-with ODF namespace prefixes office,text,table,draw,chart,style,fo,xlink or Clark names.
-ZIP part must be exact: content.xml for ODF, Object 1/content.xml for a KNOWN embedded
-object. Do not assume embedded object names or infer that chart count proves data accuracy.
+with ODF prefixes office,text,table,draw,chart,style,fo,xlink; OOXML prefixes
+w (Word), p (Presentation), a (Drawing), c (Chart); or Clark names.
+ZIP part accepts glob patterns. For XLSX charts use xl/charts/chart*.xml, XPath
+.//c:barChart with count_eq for chart count. Missing wildcard parts count as zero.
+Use word/document.xml for DOCX; ppt/presentation.xml with .//p:sldId for slide count.
+ODF embedded chart parts can use Object */content.xml. Prefer the actual initial
+XML inventory and structural counts supplied below. A count check proves only that
+necessary structure exists; it does NOT prove correct data, slide order or formatting.
+Do not infer a full result from a passing necessary-condition check.
 For unsupported requirements use unobservable and put a concrete UI inspection in plan.
 Include exact IDs in the plan. Keep the response under 700 words.
 '''
@@ -38,7 +44,7 @@ class ContractRouter(Router):
         self.last_evidence = []
         # Separate cache from old plaintext checkpoint plans. Both new arms share it.
         if kwargs.get('shared_plan_dir'):
-            kwargs['shared_plan_dir'] = str(Path(kwargs['shared_plan_dir']) / 'contract-v1')
+            kwargs['shared_plan_dir'] = str(Path(kwargs['shared_plan_dir']) / 'contract-v2')
         super().__init__(*args, arm='holo_probe', **kwargs)
 
     def _opus(self, kind, system, text, png):

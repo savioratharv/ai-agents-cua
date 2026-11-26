@@ -17,7 +17,7 @@ def report(root):
         out['arms'][arm] = {'attempts': len(rs), 'passes': passed, 'standalone_api_usd': round(cost, 5),
                             'api_per_success': round(cost / passed, 5) if passed else None,
                             'statuses': dict(collections.Counter(r['status'] for r in rs))}
-    for p in sorted((root / 'shared_plans' / 'contract-v1').glob('*.json')):
+    for p in sorted((root / 'shared_plans').glob('contract-*/*.json')):
         saved = json.loads(p.read_text())
         from harness.document_contract import validate_contract
         try:

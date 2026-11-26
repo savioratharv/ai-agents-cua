@@ -70,3 +70,28 @@ AWS_INSTANCE_TYPE=t3.medium DEFAULT_TTL_MINUTES=45
 ```
 
 No results yet. Offline tests are plumbing evidence, not performance evidence.
+
+## v1 early stop and v2 correction
+
+Stopped v1 at ~19:24 EST before scoring: the first two generated contracts
+contained six predicates, five unobservable. The remaining predicate only checked
+for some underlined text. This is insufficient mechanism coverage; no accuracy
+claim is possible. Saved compact traces; AWS API verified zero active workers and
+Modal confirmed app ap-KlEuD4KzpPqM4lmad1dODO stopped, zero tasks. GPU deployment
+window 333 seconds (~$0.18 GPU-only). Two plans recorded $0.07012; reconcile any
+additional interrupted calls from traces. This startup counts against the SAME
+$6 round reservation, not a fresh budget. No expansion in task count.
+
+The main problem is schema grounding: filenames alone do not tell the planner
+which document parts and object counts exist. v2 supplies both arms with bounded
+read-only ZIP part inventory and selected structural counts in the SAME planning
+call. Adds OOXML namespace aliases and wildcard part matching, so absent chart
+parts are a count of zero rather than an invented filename/unsupported check.
+A missing literal part or unsupported inherited attribute remains UNKNOWN.
+Nine focused tests pass, including two-chart structure across separate XLSX parts.
+
+v2 uses new run `contract-pilot-v2` and separate cache `contract-v2`; no v1 traces
+or scores are overwritten. Same four tasks, two arms, step/repair/API limits.
+This changes the shared plan context, not only treatment, and therefore v1/v2
+are NOT an isolated performance comparison. Primary comparison remains the two
+v2 arms. Controller's original absolute shutdown backstop remains in force.

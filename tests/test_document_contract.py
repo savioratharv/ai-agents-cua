@@ -81,3 +81,13 @@ def test_unknown_never_buys_repair_and_control_never_probes(monkeypatch):
         assert r.predict('Add two references', {})[1] == ['DONE']
         assert len(calls) == int(enabled)
         assert r.stats['takeovers'] == 0
+
+
+def test_ooxml_chart_structure_across_parts_and_missing_charts():
+    c = check(); c.update(part='xl/charts/chart*.xml', xpath='.//c:barChart')
+    assert evaluate_document(archive('<root/>'), c)['status'] == 'NOT_MET'
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w') as z:
+        for i in (1,2):
+            z.writestr(f'xl/charts/chart{i}.xml', '<root xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:barChart/></root>')
+    assert evaluate_document(b.getvalue(), c)['status'] == 'MET'
