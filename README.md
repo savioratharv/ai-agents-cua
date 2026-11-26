@@ -473,3 +473,10 @@ You'll need your own AWS account, Modal account and Opus access. OSWorld is clon
 [Transition guard pilot](TRANSITION_GUARD_PILOT.md): stopped early after checkpoint-ID formatting caused spurious escalation; $0.23377 recorded API, zero scored tasks. Parser fix passes offline tests; not yet cloud-validated.
 
 [Corrected four-task pilot](TRANSITION_GUARD_SMOKE4.md): also stopped early ($0.26429 recorded API, zero scored); generic button gates and progress/precondition confusion caused false blocks. Do not expand this variant.
+
+### Simple checkpoint pilot (November 26)
+
+[Detailed results](SIMPLE_PROBE_PILOT.md): same four development task/repeat keys,
+4/4 passes, $0.19195 API ($0.04799/success), four detailed plans and zero repairs.
+Format-driven holds removed. Matches Atharva/Anirudh 4/4 but costs more than
+their $0.12720/$0.11217 API totals; not a cost win or broad accuracy claim.

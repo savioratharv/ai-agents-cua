@@ -67,3 +67,42 @@ L40S max_seqs=8. Detailed planning and ad hoc Holo checks enabled. Remote full
 suite 138 passed before final prompt edits; five focused tests passed after
 those edits. Independent 20-minute deadline and completion watcher armed,
 worker TTL25 and controller backstop35 confirmed. Results pending.
+
+## Completed live pilot
+
+Finished November 26 at 17:17:21 EST (12m30s from runner launch, including
+cold start). **4/4 full passes, $0.19195 API, $0.04799 API per success.** Four
+Opus plans, zero repair calls/takeovers, zero format holds, one missing progress
+report that did not block execution. Zero voids, agent errors or evaluator errors.
+
+| Same task/repeat keys | Full passes | API total | API/success |
+|---|---:|---:|---:|
+| Our simple_probe | 4/4 | $0.19195 | $0.04799 |
+| Atharva plan_stall | 4/4 | $0.12720 | $0.03180 |
+| Anirudh stall takeover | 4/4 | $0.11217 | $0.02804 |
+| Our historical Holo Probe | 3/4 | $0.12767 | $0.04256 |
+
+Per task: chapter download 7 steps/$0.06229, Terminal 15/$0.03600, Chrome
+16/$0.04263, Calc 33/$0.05103. All spend was one-time planning. Accuracy matches
+the team baselines here but API cost is 50.9% above Atharva and 71.1% above
+Anirudh. Do not call this a cost win. It resolves the observed gating failures;
+this tiny selected development set does not establish generalization or prove
+takeover quality, because no takeover occurred. Plans were regenerated, so this
+is a historical paired task comparison, not a controlled plan ablation.
+
+Infrastructure is separate, exact billed amount not reconciled. One L40S served
+the pilot; GPU stopped/zero tasks independently verified. All four tagged worker
+instances verified terminated. The controller-side watcher saw a transient
+unverified GPU state while stopping and did not reach its shutdown step; the
+local watcher verified cleanup, and explicit controller shutdown was issued.
+Independent controller shutdown backstop was also armed.
+
+Recommendation: retain detailed planning and the simpler non-blocking reporting
+interface. Before expansion, compare on a small mixed set containing baseline
+failures too, with a shared frozen plan between repair-policy variants. This will
+isolate whether bounded recovery adds value, which this 4/4/no-repair run cannot.
+No further paid runs were launched.
+
+Final cleanup confirmation: refreshed AWS console independently showed the
+existing controller Stopped. GPU and all pilot workers also verified stopped or
+terminated; no project compute intentionally left running.
