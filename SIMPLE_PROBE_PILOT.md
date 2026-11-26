@@ -60,3 +60,10 @@ this updated live planning prompt.
 
 Additional user steering: Holo performs ad hoc checks for unexpected UI states in
 ordinary action calls, outside planned checkpoints too. No periodic Opus checks.
+
+Live launch: November 26, 2026, 17:04:51 EST, execution commit d17ec7c.
+Four parallel t3.medium worker slots, one existing t3.medium controller, one
+L40S max_seqs=8. Detailed planning and ad hoc Holo checks enabled. Remote full
+suite 138 passed before final prompt edits; five focused tests passed after
+those edits. Independent 20-minute deadline and completion watcher armed,
+worker TTL25 and controller backstop35 confirmed. Results pending.
