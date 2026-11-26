@@ -471,3 +471,5 @@ You'll need your own AWS account, Modal account and Opus access. OSWorld is clon
 - **Models:** Holo-3.1-9B (H Company) and UI-Mate-9B (Tencent) are Apache-2.0 open weights, pulled from Hugging Face at pinned revisions.
 
 [Transition guard pilot](TRANSITION_GUARD_PILOT.md): stopped early after checkpoint-ID formatting caused spurious escalation; $0.23377 recorded API, zero scored tasks. Parser fix passes offline tests; not yet cloud-validated.
+
+[Corrected four-task pilot](TRANSITION_GUARD_SMOKE4.md): also stopped early ($0.26429 recorded API, zero scored); generic button gates and progress/precondition confusion caused false blocks. Do not expand this variant.
