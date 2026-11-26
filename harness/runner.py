@@ -154,6 +154,11 @@ class Runner:
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo")
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
+            if arm in ("contract_control", "contract_evidence"):
+                from harness.contract_router import ContractRouter
+                return ContractRouter(holo, advisor, seed=seed, evidence=arm == "contract_evidence",
+                                      max_steps=self.args.max_steps,
+                                      shared_plan_dir=str(self.out / "shared_plans"))
             return Router(holo, advisor, arm, seed=seed, p_random=self.args.p_random,
                           max_steps=self.args.max_steps,
                           shared_plan_dir=str(self.out / "shared_plans") if self.args.shared_checkpoint_plan else None)
@@ -198,6 +203,9 @@ class Runner:
                 raise ConnectionError("no screenshot after reset")
         except BaseException as error:
             raise StageError("env", error) from error
+        if a.arm in ("contract_control", "contract_evidence"):
+            from harness.document_contract import DocumentProbe
+            agent.probe = DocumentProbe(env.controller.http_server)
         (d / "step_0.png").write_bytes(obs["screenshot"])
         steps, done, last = 0, False, None
         while not done and steps < self.args.max_steps and not self.stop.is_set():

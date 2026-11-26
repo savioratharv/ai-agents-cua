@@ -1,0 +1,33 @@
+{
+  "rule": "Fixed diagnostic: two Probe failures and two passes; outcome-selected, not representative. One repeat, both arms share a fresh contract plan. Selection order fixed; no random selection.",
+  "tasks": [
+    {
+      "task": "347ef137-7eeb-4c80-a3bb-0951f26a8aff",
+      "domain": "libreoffice_calc",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "adf5e2c3-64c7-4644-b7b6-d2f0167927e7",
+      "domain": "libreoffice_writer",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "9ec204e4-f0a3-42f8-8458-b772a6797cab",
+      "domain": "libreoffice_impress",
+      "repeats": [
+        1
+      ]
+    },
+    {
+      "task": "986fc832-6af2-417c-8845-9272b3a1528b",
+      "domain": "libreoffice_impress",
+      "repeats": [
+        1
+      ]
+    }
+  ]
+}
