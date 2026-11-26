@@ -188,8 +188,9 @@ def main() -> None:
         if step(args.apply, f"key pair {KEY} -> {PEM}"):
             PEM.parent.mkdir(mode=0o700, exist_ok=True)
             material = ec2.create_key_pair(KeyName=KEY, KeyType="ed25519")["KeyMaterial"]
-            fd = os.open(PEM, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
+            # O_BINARY and newline="\n": on Windows, text mode would write CRLF, which ssh can't load
+            fd = os.open(PEM, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+            with os.fdopen(fd, "w", newline="\n") as f:
                 f.write(material)
     else:
         print(f"have key pair {KEY}")

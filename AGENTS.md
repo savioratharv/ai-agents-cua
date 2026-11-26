@@ -213,4 +213,5 @@ When a run finishes:
 - **Spot limit:** `MaxSpotInstanceCountExceeded` and vCPU-limit errors are capacity waits; the runner retries them without counting a try.
 - **Model timeouts:** Modal 408s from the model are retried.
 - **Scheduler permissions:** the restricted IAM user can create, delete and get schedules, but not update or list them.
+- **Windows (Git Bash, no WSL):** the venv keeps executables in `.venv/Scripts/`; `watch_run.sh` picks that up. Without local `rsync`, `controller.py sync` and `fetch` stream a tar over ssh instead: sync never deletes remote files that were deleted locally, and fetch re-copies all of `results/` each time. In Git Bash, set `MSYS_NO_PATHCONV=1` for `controller.py run`, or it rewrites `/home/ubuntu/...` arguments into Windows paths and the runner exits at once. `watch_run.sh` then stops (undeploys) the Modal app, so `modal deploy` again before the next launch.
 - **Controller auto-terminate:** before 2026-11-24, `controller.py up` set no auto-terminate, and one controller ran idle for about a day. It now terminates itself after `--hours`; running `up` again re-arms the timer.

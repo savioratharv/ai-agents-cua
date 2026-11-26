@@ -6,6 +6,8 @@
   and PRICE below (gateway list prices) would then only approximate spend.
   Bedrock still takes the `computer_20251124` tool (beta `computer-use-2025-11-24`); the newer
   `computer_toolset_20260801` form is rejected by the gateway's translation layer (probe, 2026-11-23).
+  Anthropic's own API is the reverse for Opus 5.5: it takes only `computer_toolset_20260801`, so with
+  OPUS_BASE_URL=https://api.anthropic.com the agent switches to that form (TOOLSET below; probe, 2026-11-25).
 - Screenshots are scaled from 1920x1080 to 1280x720 (within the model's image limits); its pixel coordinates
   are mapped back by x1.5.
 - Same extra tool as Holo: `infeasible(reason)` -> OSWorld FAIL. A turn with no tool call ends the task (DONE).
@@ -53,6 +55,13 @@ TOOLS = [
      "input_schema": {"type": "object", "properties": {"reason": {"type": "string", "description": "Why the task cannot be done"}},
                       "required": ["reason"]}},
 ]
+# On Anthropic's own API, Opus 5.5 takes only the computer_toolset_20260801 form (no beta header; each action is a
+# member tool_use block carrying toolset_name, answered with toolset_name echoed). Everything else is kept as in
+# the gateway setup above: same screenshots (1280x720), prompt, infeasible tool, and action mapping; zoom stays off,
+# as enable_zoom defaulted to off. OPUS_COMPUTER_TOOL=computer_20251124 / computer_toolset_20260801 overrides.
+TOOLSET = os.environ.get("OPUS_COMPUTER_TOOL") == "computer_toolset_20260801" or (
+    "OPUS_COMPUTER_TOOL" not in os.environ and "api.anthropic.com" in GATEWAY)
+TOOLS_TOOLSET = [{"type": "computer_toolset_20260801", "configs": {"zoom": {"enabled": False}}}, TOOLS[1]]
 
 XDO_KEYS = {"return": "enter", "kp_enter": "enter", "escape": "esc", "control": "ctrl", "control_l": "ctrl",
             "control_r": "ctrl", "ctrl_l": "ctrl", "alt_l": "alt", "alt_r": "alt", "shift_l": "shift", "shift_r": "shift",
@@ -92,7 +101,7 @@ class OpusAgent:
 
     def reset(self, *_args, **_kwargs) -> None:
         self.messages: list[dict] = []
-        self.pending: list[str] = []  # tool_use ids awaiting a result
+        self.pending: list[tuple[str, str | None]] = []  # (tool_use id, toolset_name) awaiting a result
         self.turn = 0
         self.parse_failures = 0
 
@@ -138,7 +147,9 @@ class OpusAgent:
                     block.pop("cache_control", None)
         self.messages[-1]["content"][-1]["cache_control"] = {"type": "ephemeral"}
 
-    def to_actions(self, name: str, args: dict) -> list[str]:
+    def to_actions(self, name: str, args: dict, toolset_name: str | None = None) -> list[str]:
+        if toolset_name == "computer":  # toolset member call: the member name is the old `action`
+            name, args = "computer", {**args, "action": name}
         if name == "infeasible":
             return ["FAIL"]
         if name != "computer":
@@ -181,7 +192,8 @@ class OpusAgent:
             if not combos:
                 raise ValueError("key without text")
             code = "; ".join(f"pyautogui.hotkey({', '.join(repr(_key(k)) for k in c.split('+'))})" for c in combos)
-            return [f"import pyautogui; {code}"]
+            repeat = max(1, min(int(args.get("repeat") or 1), 100))  # toolset `key` only; old tool never sends it
+            return [f"import pyautogui; {'; '.join([code] * repeat)}"]
         if act == "scroll":
             amount = max(1, min(int(args.get("scroll_amount") or 3), 20))
             direction = str(args.get("scroll_direction", "down")).lower()
@@ -197,15 +209,16 @@ class OpusAgent:
         raise ValueError(f"unknown computer action {act}")
 
     def _call(self) -> anthropic.types.beta.BetaMessage:
-        kwargs = dict(model=self.model, max_tokens=self.max_tokens, system=self.system, tools=TOOLS,
-                      messages=self.messages, betas=[BETA])
+        kwargs = dict(model=self.model, max_tokens=self.max_tokens, system=self.system, messages=self.messages)
+        kwargs.update(tools=TOOLS_TOOLSET) if TOOLSET else kwargs.update(tools=TOOLS, betas=[BETA])
+        create = self.client.messages.create if TOOLSET else self.client.beta.messages.create
         if self.effort:
             kwargs["output_config"] = {"effort": self.effort}
         last = None
         for attempt in range(self.retries + 1):
             t0 = time.time()
             try:
-                resp = self.client.beta.messages.create(**kwargs)
+                resp = create(**kwargs)
             except (anthropic.APIConnectionError, anthropic.APITimeoutError, anthropic.RateLimitError,
                     anthropic.InternalServerError) as error:
                 last = error
@@ -237,8 +250,8 @@ class OpusAgent:
         if not self.messages:
             self.messages = [{"role": "user", "content": [{"type": "text", "text": instruction}, image]}]
         else:
-            results = [{"type": "tool_result", "tool_use_id": tid, "content": [{"type": "text", "text": "OK"}]}
-                       for tid in self.pending]
+            results = [{"type": "tool_result", "tool_use_id": tid, "content": [{"type": "text", "text": "OK"}],
+                        **({"toolset_name": ts} if ts else {})} for tid, ts in self.pending]
             if results:
                 results[-1]["content"].append(image)
                 self.messages.append({"role": "user", "content": results})
@@ -255,9 +268,10 @@ class OpusAgent:
         text = " ".join(b.text for b in resp.content if b.type == "text")
         actions, parsed = [], []
         for call in calls:
-            self.pending.append(call.id)
+            toolset = getattr(call, "toolset_name", None)
+            self.pending.append((call.id, toolset))
             try:
-                acts = self.to_actions(call.name, dict(call.input))
+                acts = self.to_actions(call.name, dict(call.input), toolset)
             except (ValueError, KeyError, TypeError) as error:
                 self.parse_failures += 1
                 parsed.append({"name": call.name, "raw": call.input, "error": str(error)})

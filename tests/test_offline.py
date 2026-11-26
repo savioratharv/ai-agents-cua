@@ -360,7 +360,7 @@ def test_live_gate_request_matches_the_offline_pilot():
     """Replay logged g4-gap60 claims through the router: the gate's request must equal the pilot's."""
     import pytest
     run = ROOT / "results" / "g4-gap60"
-    if not run.exists():
+    if not any(run.glob("*/*/traj.jsonl")):
         pytest.skip("logged runs are local only")
     sys.path.insert(0, str(ROOT / "scripts"))
     import decider_offline as D
@@ -595,3 +595,60 @@ def test_gate_report_keeps_arms_of_one_run_apart(tmp_path):
         gate_report.load("r", tmp_path)  # two arms, none named: refuse rather than merge
     with pytest.raises(SystemExit):
         gate_report.load("r:verify", tmp_path)
+
+
+# -- Opus agent: gateway tool (computer_20251124) vs Anthropic API toolset (computer_toolset_20260801) ----------
+class FakeAnthropic:
+    """Records create() kwargs on both the beta and the standard namespace; replies with scripted tool_use blocks."""
+
+    def __init__(self, replies):
+        from anthropic.types import Message
+        self.replies, self.seen = [Message.model_validate(r) for r in replies], []
+        self.messages = SimpleNamespace(create=lambda **kw: self._reply("standard", kw))
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=lambda **kw: self._reply("beta", kw)))
+
+    def _reply(self, ns, kw):
+        import copy
+        self.seen.append((ns, copy.deepcopy(kw)))
+        return self.replies.pop(0)
+
+
+def _msg(blocks):
+    return {"id": "m", "type": "message", "role": "assistant", "model": "x", "stop_reason": "tool_use",
+            "stop_sequence": None, "content": blocks, "usage": {"input_tokens": 10, "output_tokens": 5}}
+
+
+def test_opus_gateway_request_is_unchanged(monkeypatch):
+    from harness import opus_agent as O
+    monkeypatch.setattr(O, "TOOLSET", False)
+    client = FakeAnthropic([_msg([{"type": "tool_use", "id": "t1", "name": "computer",
+                                   "input": {"action": "left_click", "coordinate": [100, 200]}}])])
+    agent = O.OpusAgent(client, CallLog())
+    _, actions = agent.predict("T", {"screenshot": png("a")})
+    ns, kw = client.seen[0]
+    assert ns == "beta" and kw["betas"] == [O.BETA] and kw["tools"] == O.TOOLS and "toolset_name" not in json.dumps(kw)
+    assert actions == ["import pyautogui; pyautogui.click(150, 300)"]
+
+
+def test_opus_toolset_maps_members_like_the_gateway_tool(monkeypatch):
+    from harness import opus_agent as O
+    monkeypatch.setattr(O, "TOOLSET", True)
+    blocks = [{"type": "tool_use", "id": "t1", "name": "left_click", "toolset_name": "computer",
+               "input": {"coordinate": [100, 200], "text": "ctrl"}},
+              {"type": "tool_use", "id": "t2", "name": "key", "toolset_name": "computer", "input": {"text": "Tab", "repeat": 2}},
+              {"type": "tool_use", "id": "t3", "name": "screenshot", "toolset_name": "computer", "input": {}}]
+    client = FakeAnthropic([_msg(blocks), _msg([{"type": "tool_use", "id": "t4", "name": "infeasible", "input": {"reason": "no"}}])])
+    agent = O.OpusAgent(client, CallLog())
+    _, actions = agent.predict("T", {"screenshot": png("a")})
+    ns, kw = client.seen[0]
+    assert ns == "standard" and "betas" not in kw and kw["tools"][0] == {
+        "type": "computer_toolset_20260801", "configs": {"zoom": {"enabled": False}}}
+    gateway = O.OpusAgent(None, CallLog())  # the same calls as old-style actions
+    assert actions == (gateway.to_actions("computer", {"action": "left_click", "coordinate": [100, 200], "text": "ctrl"})
+                       + ["import pyautogui; pyautogui.hotkey('tab'); pyautogui.hotkey('tab')", "WAIT"])
+    assert agent.predict("T", {"screenshot": png("b")})[1] == ["FAIL"]
+    results = client.seen[1][1]["messages"][2]["content"]  # every block answered, toolset_name echoed
+    assert [(r["tool_use_id"], r.get("toolset_name")) for r in results] == [("t1", "computer"), ("t2", "computer"),
+                                                                            ("t3", "computer")]
+    assert results[-1]["content"][-1]["type"] == "image"
+    assert client.seen[1][1]["messages"][1]["content"][0]["toolset_name"] == "computer"  # assistant blocks echoed back
