@@ -45,6 +45,10 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ### Current routing work on this branch
 
+[Research review and exact Holo Probe method](ROUTING_RESEARCH_NOV26.md) (Nov 26):
+primary-source routing/verification research, full-run failure and cost audit,
+and hypotheses for generalization. Analysis only; no new paid experiment launched.
+
 Completed: [same-task Probe comparison](PROBE_PAIRED_RESULTS.md), 48 attempts.
 Older Probe 8/16 ($1.32432 API), shared-plan stall 8/16 ($1.05296),
 completion takeover 9/16 ($2.28481). Probe did not beat the cheaper control;
