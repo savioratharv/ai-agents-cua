@@ -53,3 +53,20 @@ OSWorld task configs are absent; rerun full suite on the existing controller
 where OSWorld source is already installed. Eight focused predicate/routing tests
 pass, including missing-data UNKNOWN, path limits, real reference nodes versus
 plain text, persistent contradiction and bounded correction behavior.
+
+## Launch
+
+2026-11-25 ~19:18 EST: existing controller independently observed Stopped before
+restart; same instance reused. AWS API found zero active project workers; Modal
+had no active experiment deployment. Controller tests: 69 passed. Watcher was
+verified User=ubuntu, ActiveState=active before one L40S deployment. Runner:
+
+```
+AWS_INSTANCE_TYPE=t3.medium DEFAULT_TTL_MINUTES=45
+--agent router --run contract-pilot-v1 --tasks tasks/contract_pilot.json
+--arms contract_control contract_evidence --shared-checkpoint-plan --seed-key g4
+--repeats 1 --max-steps 60 --budget-usd 1.5 --ondemand 4 --spot 0
+--stagger 3 --max-consecutive-voids 2 --stop-grace 30
+```
+
+No results yet. Offline tests are plumbing evidence, not performance evidence.
