@@ -135,7 +135,7 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 | `g4-gap60` | `--agent router --run g4-gap60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 15 --ondemand 14 --spot 20 --stagger 3` |
 | `g4-gate60` | `--agent router --run g4-gate60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_gate --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --spot 20 --stagger 3` (needs `OPEN_ROUTER_KEY`; the runner checks it before starting) |
 | `g4-shadow60` | `--agent router --run g4-shadow60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_shadow --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 4 --ondemand 14 --spot 20 --stagger 3` (needs `OPEN_ROUTER_KEY`) |
-| `g4-check60` | `--agent router --run g4-check60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 7 --ondemand 14 --spot 20 --stagger 3` |
+| `g4-check60-ar` (launched as `g4-check60`, then renamed) | `--agent router --run g4-check60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 7 --ondemand 14 --spot 20 --stagger 3` |
 
 `g1-holo` (superseded) used the same arguments as `g1-holo-v2`, with Holo's `tool_choice` set to `"auto"` in code.
 

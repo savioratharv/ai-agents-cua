@@ -281,9 +281,10 @@ Arm `plan_stall_shadow`: `plan_stall` unchanged, plus a measurement at each "don
   - extend the extraction (notes, charts, fills, number formats; filter background files) and rerun the shadow arm, noting that these were chosen from this set's failures;
   - or skip detection and let Opus check and finish every "done" claim. That bounds what any gate could add, since a gate only picks which claims get that check.
 
-### Ceiling for any done gate: Opus checks every claim (`g4-check60`, 21 gap tasks × 2, 60 steps)
+### Ceiling for any done gate: Opus checks every claim (`g4-check60-ar`, 21 gap tasks × 2, 60 steps)
 
 Arm `plan_stall_check`: `plan_stall`, plus `plan_stall_gate`'s Opus takeover on **every** "done" claim, with no gate in front.
+- **Name:** launched as `g4-check60` and renamed afterwards, because a separate run of the same arm idea on the `done-gate-takeover` branch also uses that name. Its rows in `summary.jsonl` still say `"run": "g4-check60"`. The two runs are independent replicates: same tasks and seeds, separately written prompts and step rules.
 - **The takeover:** Opus is told the other agent says it has finished, gets Holo's last actions, checks, and finishes anything missing. It has up to 10 steps within the 60-step budget, and Holo never resumes.
 - **Why it's the ceiling:** a gate can only choose which claims get this takeover, so this arm bounds what any done gate (screenshot, VM evidence, or other) could add.
 - **Comparisons:** paired by (task, repeat) with seed key `g4`, against `g4-gap60` and `g4-shadow60` (both `plan_stall` logic) and `g4-gate60`. Runner arguments are in AGENTS.md.
@@ -293,7 +294,7 @@ Arm `plan_stall_check`: `plan_stall`, plus `plan_stall_gate`'s Opus takeover on 
 | plan_stall (`g4-gap60`) | 20/42 | 52.4% | $0.049 |
 | plan_stall (`g4-shadow60`, same logic, a replicate) | 16/42 | 42.0% | $0.043 |
 | plan_stall_gate (`g4-gate60`) | 20/42 | 51.9% | $0.062 |
-| **plan_stall_check (`g4-check60`)** | **21/42** | **50.0%** | **$0.106** |
+| **plan_stall_check (`g4-check60-ar`)** | **21/42** | **50.0%** | **$0.106** |
 | Opus alone | 42/42 | 100% | ~$0.16 |
 
 - **No measurable gain:**
@@ -337,7 +338,7 @@ Arm `plan_stall_check`: `plan_stall`, plus `plan_stall_gate`'s Opus takeover on 
 | Decision-model offline pilot (OpenRouter) | — | $2.49 |
 | Done gate + Opus takeover (`g4-gate60`) | $2.59 | ~$3, plus $0.007 OpenRouter |
 | VM-evidence shadow run (`g4-shadow60`) | $1.82 | ~$4, plus $0.024 OpenRouter |
-| Opus checks every done claim (`g4-check60`) | $4.46 | ~$3.5 |
+| Opus checks every done claim (`g4-check60-ar`) | $4.46 | ~$3.5 |
 
 - **Per Holo attempt:** about $0.12–0.20, VM plus GPU share.
 - **Opus advisor calls:** about 1–3¢ each.
@@ -348,7 +349,7 @@ Arm `plan_stall_check`: `plan_stall`, plus `plan_stall_gate`'s Opus takeover on 
 1. **Fix Holo's tools and prompts**, then rerun on the dev set:
    - a modifier option on click and drag, for Ctrl/Shift multi-select;
    - a plan prompt that asks for few-action routes (Name Box, typing several cells at once, terminal commands);
-   - a completion check against false "done": a checklist in the plan, plain rule-based checks such as "saved?" or "dialog closed?", or Opus checking and finishing every "done" claim. The screenshot-based Gemini Decision gate caught few of the false claims live (`g4-gate60`), though the Opus takeover behind it worked; adding accessibility-tree and saved-text evidence helped its ranking only slightly (`g4-shadow60`), and even Opus checking every claim added no measurable gain (`g4-check60`), so done checks have little headroom on the gap tasks.
+   - a completion check against false "done": a checklist in the plan, plain rule-based checks such as "saved?" or "dialog closed?", or Opus checking and finishing every "done" claim. The screenshot-based Gemini Decision gate caught few of the false claims live (`g4-gate60`), though the Opus takeover behind it worked; adding accessibility-tree and saved-text evidence helped its ranking only slightly (`g4-shadow60`), and even Opus checking every claim added no measurable gain (`g4-check60-ar`), so done checks have little headroom on the gap tasks.
 
    When comparing edits that don't touch planning, hold the Opus plan fixed per task, so plan sampling doesn't add noise.
 2. **G5:** Holo alone vs the best arm (currently `plan_stall`, 60 steps) on the 100 held-out tasks.
