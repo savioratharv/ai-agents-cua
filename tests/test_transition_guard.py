@@ -4,7 +4,7 @@ from test_offline import FakeAdvisor, FakeClient, _resp, _call
 from harness.holo_agent import HoloAgent
 from harness.llm import CallLog
 from harness.offline import png
-from harness.transition_guard import TransitionGuard, parse_plan
+from harness.transition_guard import TransitionGuard, parse_plan, checkpoint_matches
 
 PLAN = json.dumps({'plan': 'G1: verify destination, then apply. FINISH: inspect result.', 'gates': [
     dict(id='G1', tool='click', target_contains='Apply', condition='Destination is separate from source.', inspect='Read destination field.')]})
@@ -68,3 +68,17 @@ def test_overlapping_gate_selectors_are_rejected():
     plan['gates'].append(dict(plan['gates'][0], id='G2', target_contains='Apply changes'))
     with pytest.raises(ValueError):
         parse_plan(json.dumps(plan))
+
+
+@pytest.mark.parametrize('checkpoint', ['G1', 'G1 verified - destination checked', 'G1 - Destination checked', 'G1: checked'])
+def test_descriptive_checkpoint_does_not_buy_spurious_repair(checkpoint):
+    r, h, a = router([_resp(tool_calls=[_call(i, 'click', element='Apply', x=500, y=500,
+                                            progress=progress(checkpoint))]) for i in (1, 2)])
+    for i in range(2):
+        assert r.predict('Task', {'screenshot': png(str(i))})[1] != ['WAIT']
+    assert not r.holds and len(a.asked) == 1 and r.stats['takeovers'] == 0
+
+
+@pytest.mark.parametrize('checkpoint', ['G10 verified', 'G1_other', 'G2 verified', 'G1 and G2 verified', 'Previous G1 met', 'G1 then FINISH'])
+def test_checkpoint_parser_rejects_wrong_partial_or_ambiguous_ids(checkpoint):
+    assert not checkpoint_matches(checkpoint, 'G1', [{'id': i} for i in ('G1', 'G2', 'FINISH')])

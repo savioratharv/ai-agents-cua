@@ -1,5 +1,6 @@
 """Pre-execution transition gates, with model-reported (not oracle) evidence."""
 import json
+import re
 
 from harness.router import Router, parse_json_decision, COOLDOWN
 
@@ -62,6 +63,16 @@ def matches(gate, call):
     return gate['target_contains'].casefold() in str(target).casefold()
 
 
+def checkpoint_matches(checkpoint, gate_id, gates):
+    """Accept a leading ID plus prose, but never ambiguous or partial IDs."""
+    text = checkpoint.strip()
+    if not re.match(r'^' + re.escape(gate_id) + r'(?=$|\s|:|\s*-)', text):
+        return False
+    mentioned = {g['id'] for g in gates if re.search(
+        r'(?<!\w)' + re.escape(g['id']) + r'(?!\w)', text)}
+    return mentioned == {gate_id}
+
+
 class TransitionGuard(Router):
     def __init__(self, *args, **kwargs):
         # No shared-plan cache: this structured plan is not interchangeable with Probe's.
@@ -115,7 +126,8 @@ class TransitionGuard(Router):
             self.unreported_repeats = 0
         self.family = family
         matched = [g for g in self.gates if any(matches(g, c) for c in calls)]
-        unmet = [g for g in matched if not (len(calls) == 1 and valid and progress['checkpoint'] == g['id'] and progress['status'] == 'MET')]
+        unmet = [g for g in matched if not (len(calls) == 1 and valid and
+                 checkpoint_matches(progress['checkpoint'], g['id'], self.gates) and progress['status'] == 'MET')]
         if not unmet and self.unreported_repeats < 4:
             if matched:
                 for gate in matched:
