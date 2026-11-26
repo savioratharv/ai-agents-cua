@@ -125,6 +125,9 @@ class Runner:
         self.envs: dict[int, object] = {}
         self.counts = {"done": 0, "void": 0, "capacity_wait": 0, "agent_error": 0, "eval_error": 0, "gave_up": 0}
         self.consecutive_voids = 0
+        self.plans = None
+        if getattr(args, "plan_cache", None):  # {"plans": {task id: plan text}} (tasks/make_plan_cache.py)
+            self.plans = json.loads(Path(args.plan_cache).read_text(encoding="utf-8"))["plans"]
 
     # -- setup ---------------------------------------------------------------------------------
     def make_env(self, slot: int):
@@ -152,7 +155,7 @@ class Runner:
             from harness.opus_agent import make_client as make_opus_client
             from harness.router import Advisor, Router
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo",
-                             modifiers=self.args.modifiers)
+                             modifiers=self.args.modifiers, vote=self.args.vote_n if arm == "plan_stall_vote" else 1)
             holo.seed = seed
             advisor = Advisor(make_opus_client(), calls, effort=self.args.effort or "medium") if arm != "base" else None
             gate = make_opus = None
@@ -198,6 +201,8 @@ class Runner:
         config = json.loads((self.examples / "examples" / a.domain / f"{a.task}.json").read_text())
         calls = CallLog()
         agent = self.make_agent(calls, seed_of(self.args.seed_key or self.args.run, a), a.arm)
+        if self.plans is not None and hasattr(agent, "use_plan"):
+            agent.use_plan(self.plans[a.task])  # --plan-cache: the same plan for every arm and repeat of a task
         t0 = time.time()
         try:
             env.reset(task_config=config)
@@ -353,6 +358,8 @@ class Runner:
         attempts = load_attempts(Path(self.args.tasks), self.args.repeats, self.args.task_limit, self.args.only,
                                  self.args.arms)
         todo = [a for a in attempts if not (self.out / a.task / a.tag / "result.json").exists()]
+        if self.plans is not None and any(a.task not in self.plans for a in attempts):
+            raise SystemExit(f"--plan-cache has no plan for {sorted({a.task for a in attempts} - set(self.plans))[:5]}")
         for a in todo:
             self.q.put(a)
         slots = [("on-demand", i) for i in range(self.args.ondemand)] + \
@@ -427,6 +434,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--arms", nargs="*", help="router: arms to interleave in one queue (harness.router.ARMS)")
     ap.add_argument("--p-random", type=float, default=0.0, help="router arm 'random': advice probability per step")
     ap.add_argument("--seed-key", help="seed Holo by this key instead of the run name (pairs arms across runs)")
+    ap.add_argument("--vote-n", type=int, default=5, help="arm plan_stall_vote: Holo replies sampled per step")
+    ap.add_argument("--plan-cache", help="JSON of cached step-0 plans by task (tasks/make_plan_cache.py): "
+                    "plan arms use them instead of an Opus plan call")
     ap.add_argument("--modifiers", action="store_true",
                     help="holo/router: Holo's click and drag can hold Ctrl/Shift/Alt (`hold`); off by default, as in every run through g4-dev60")
     ap.add_argument("--plan-style", choices=["default", "short"], default="default",

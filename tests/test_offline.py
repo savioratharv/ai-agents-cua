@@ -783,3 +783,68 @@ def test_vote_other_actions_and_empty_replies():
     assert vote([[], done, done]) == (1, 2)  # an empty reply never wins over valid ones
     assert vote([[], []]) == (0, 0)
     assert not same_reply(done, done + done)  # replies must match call for call
+
+
+def _multi(*replies):
+    """One chat response with several choices: each reply is a list of (name, args)."""
+    choices = []
+    for i, calls in enumerate(replies):
+        tcs = [_call(f"{i}_{j}", name, **args) for j, (name, args) in enumerate(calls)]
+        msg = SimpleNamespace(content="", reasoning="", tool_calls=tcs, model_extra={})
+        choices.append(SimpleNamespace(message=msg, finish_reason="tool_calls"))
+    usage = SimpleNamespace(prompt_tokens=100, completion_tokens=20 * len(replies), prompt_tokens_details=None)
+    return SimpleNamespace(choices=choices, usage=usage)
+
+
+def test_holo_vote_samples_n_and_keeps_the_majority():
+    click = lambda x, y: [("click", {"element": "Save", "x": x, "y": y})]  # noqa: E731
+    resp = _multi(click(700, 700), click(510, 90), click(512, 89), click(508, 92), [("answer", {"content": "done"})])
+    holo = HoloAgent(FakeClient([resp]), CallLog(), vote=5)
+    out, actions = holo.predict("T", {"screenshot": png("a")})
+    assert holo.client.requests[0]["n"] == 5
+    assert actions == ["import pyautogui; pyautogui.click(979, 97)"]  # (510, 90) on the 1920x1080 screen
+    assert json.loads(out)["vote"] == {"pick": 1, "group": 3, "n": 5}
+    assert holo.messages[-1]["tool_calls"][0]["id"] == "call_1_0"  # only the kept reply goes into the history
+    assert holo.vote_log == [{"turn": 1, "pick": 1, "group": 3, "n": 5}]
+    plain = HoloAgent(FakeClient([_resp(tool_calls=[_call(1, "wait")])]), CallLog())
+    plain.predict("T", {"screenshot": png("a")})
+    assert "n" not in plain.client.requests[0]  # vote=1 sends exactly the earlier request
+
+
+def test_router_vote_arm_with_a_cached_plan():
+    from harness.router import Router
+    resp = _multi([("wait", {})], [("wait", {})], [("click", {"element": "b", "x": 1, "y": 1})])
+    holo = HoloAgent(FakeClient([resp]), CallLog(), vote=3)
+    adv = FakeAdvisor([])
+    r = Router(holo, adv, "plan_stall_vote", max_steps=60)
+    r.use_plan("1. cached plan")
+    r.predict("Do T", {"screenshot": png("a")})
+    assert not adv.asked and r.stats["plan"] == 0 and r.stats["plan_cached"] == 1  # no Opus plan call
+    assert holo.client.requests[0]["messages"][1]["content"].endswith("1. cached plan")
+    assert (r.stats["vote_n"], r.stats["vote_steps"], r.stats["vote_changed"], r.stats["vote_split"]) == (3, 1, 0, 0)
+    r2, holo2, adv2 = _router("plan_stall", [_resp(tool_calls=[_call(1, "wait")])], ["1. fresh plan"])
+    r2.predict("Do T", {"screenshot": png("a")})
+    assert r2.stats["plan"] == 1 and "vote_n" not in r2.stats and holo2.vote == 1  # plan_stall unchanged
+
+
+def test_runner_vote_and_plan_cache_flags(tmp_path, monkeypatch):
+    from harness.runner import Runner, build_parser
+    monkeypatch.setenv("VLLM_BASE_URL", "http://unused")
+    monkeypatch.setenv("VLLM_API_KEY", "unused")
+    monkeypatch.setenv("CMU_API_KEY", "unused")
+    cache = tmp_path / "plans.json"
+    tasks = json.loads((ROOT / "tasks" / "g1.json").read_text())["tasks"]
+    cache.write_text(json.dumps({"plans": {t["task"]: f"plan for {t['task'][:8]}" for t in tasks}}))
+    args = build_parser().parse_args(["--agent", "router", "--run", "v", "--env", "fake", "--plan-cache", str(cache)])
+    runner = Runner(args)
+    assert len(runner.plans) == len(tasks) and args.vote_n == 5
+    assert runner.make_agent(CallLog(), 0, "plan_stall_vote").holo.vote == 5
+    assert runner.make_agent(CallLog(), 0, "plan_stall").holo.vote == 1
+    cache.write_text(json.dumps({"plans": {}}))
+    bad = build_parser().parse_args(["--agent", "router", "--run", "v2", "--env", "fake", "--plan-cache", str(cache),
+                                     "--out", str(tmp_path), "--arms", "plan_stall"])
+    with pytest.raises(SystemExit):
+        Runner(bad).run()  # a task with no cached plan stops the run before anything starts
+    import json as _j
+    assert set(_j.loads((ROOT / "tasks" / "plans_g4-esc60_r1.json").read_text(encoding="utf-8"))["plans"]) >= {
+        t["task"] for t in _j.loads((ROOT / "tasks" / "g4.json").read_text())["tasks"]}

@@ -29,6 +29,12 @@ Arms (`ARMS`):
             Before the handover it is plan_stall exactly, so a run pairs with plan_stall on the same seeds. Rule
             chosen from g4-dev60's logs: it fires on 13 of plan_stall's 29 failures (8 of its 10 capped attempts)
             and on 7 of its 85 passes.
+  plan_stall_vote - plan_stall with Holo voting: each step samples several replies to the same prompt and keeps the
+            one most others agree with (HoloAgent(vote=n), harness/vote.py; the runner's --vote-n, default 5). Opus
+            calls are plan_stall's. An offline pilot (scripts/vote_pilot.py) found the vote changes no-effect clicks
+            and false done claims clearly more often than good clicks and true claims.
+  Any arm with a plan can take it from a cache instead of an Opus call (use_plan; the runner's --plan-cache), so
+  two arms compared on the same tasks share one plan per task and plan sampling adds no noise between them.
   random  - verify, plus advice at random steps with probability `p_random` per step, same cooldown and cap:
             the control for `stall`. Set p_random from stall's measured rate.
 
@@ -55,10 +61,10 @@ from harness.llm import CallLog, ModelUnavailable
 from harness.opus_agent import MODEL, PRICE, SCALED, SPEND, _spend_lock
 
 ARMS = ("base", "verify", "plan", "stall", "random", "plan_stall", "plan_stall_gate", "plan_stall_check",
-        "plan_stall_escalate")
+        "plan_stall_escalate", "plan_stall_vote")
 CLAIM_ARMS = ("plan_stall_gate", "plan_stall_check")  # a done claim can go to the Opus takeover
 TAKEOVER_ARMS = CLAIM_ARMS + ("plan_stall_escalate",)  # every arm with an Opus takeover (needs make_opus)
-PLAN_STALL_ARMS = ("plan_stall",) + TAKEOVER_ARMS  # plan + stall advice (the takeover arms build on plan_stall)
+PLAN_STALL_ARMS = ("plan_stall", "plan_stall_vote") + TAKEOVER_ARMS  # plan + stall advice
 MAX_REJECTIONS, MAX_ADVICE, COOLDOWN = 2, 3, 4
 STALL_STEP, REPEAT_N, STILL_N, STILL_FRAC = 15, 3, 3, 0.002
 TAKEOVER_STEPS = 10
@@ -215,6 +221,7 @@ class Router:
         self.gate, self.make_opus = gate, make_opus
         self.takeover_min = TAKEOVER_MIN if arm == "plan_stall_check" else 0
         self.escalate_by = ESCALATE_BY * max_steps // 60  # 40 at 60 steps
+        self.cached_plan: str | None = None  # use_plan(): the step-0 plan, from a cache instead of an Opus call
         self.plan_prompt, self.check_task = PLAN_STYLES[plan_style], CHECK_STYLES[check_style]
         # Every advisor prompt starts with CONTEXT; with Holo's modifier tools it also says what they allow.
         self.context_note = MODIFIER_NOTE if getattr(holo, "modifiers", False) else ""
@@ -255,6 +262,12 @@ class Router:
         self.escalate_why = ""
         if self.arm == "plan_stall_escalate":
             self.stats.update({"escalate_step": None, "escalate_why": None})
+        if getattr(self.holo, "vote", 1) > 1:
+            self.stats.update({"vote_n": self.holo.vote, "vote_steps": 0, "vote_changed": 0, "vote_split": 0})
+
+    def use_plan(self, plan: str) -> None:
+        """Use this step-0 plan instead of asking Opus for one (the runner's --plan-cache). Kept across reset()."""
+        self.cached_plan = plan
 
     def _recent(self, n: int = 8) -> str:
         return "\n".join(self.history[-n:]) or "(no actions yet)"
@@ -355,8 +368,12 @@ class Router:
             return json.dumps({"takeover": out, "router": self.events}, ensure_ascii=False, default=str), actions
 
         if self.arm in ("plan",) + PLAN_STALL_ARMS and self.step == 0:
-            self.plan = self._opus("plan", self._system(self.plan_prompt), task_text, png)
-            self.stats["plan"] += 1
+            if self.cached_plan is not None:
+                self.plan = self.cached_plan
+                self.stats["plan_cached"] = 1
+            else:
+                self.plan = self._opus("plan", self._system(self.plan_prompt), task_text, png)
+                self.stats["plan"] += 1
             self.holo.task_suffix = f"\n\nA more capable assistant suggests this plan:\n{self.plan}"
 
         if self.arm in ("stall", "random") + PLAN_STALL_ARMS and self.step > 0:
@@ -378,6 +395,11 @@ class Router:
 
         self.step += 1
         response, actions = self.holo.predict(instruction, obs)
+        if getattr(self.holo, "vote", 1) > 1 and self.holo.vote_log:
+            v = self.holo.vote_log[-1]
+            self.stats["vote_steps"] += 1
+            self.stats["vote_changed"] += v["pick"] != 0  # another sample than the seed's own was kept
+            self.stats["vote_split"] += v["group"] <= v["n"] // 2  # no majority among the samples
         n_gate = len(self.gate_history)
         for c in getattr(self.holo, "last_parsed", []):
             args = {k: v for k, v in (c.get("args") or {}).items()}

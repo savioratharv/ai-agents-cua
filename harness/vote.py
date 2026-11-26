@@ -1,4 +1,4 @@
-"""Self-consistency voting over sampled Holo replies (scripts/vote_pilot.py; opt-in, nothing else uses it yet).
+"""Self-consistency voting over sampled Holo replies (HoloAgent(vote=n), router arm plan_stall_vote; scripts/vote_pilot.py).
 
 Holo samples at temperature 0.8, so one reply sometimes slips: a click a little off target, a different button,
 a premature `answer`. Voting samples n replies to the same prompt and keeps the one most others agree with.
@@ -18,6 +18,7 @@ one Holo actually wrote.
 
 from __future__ import annotations
 
+import json
 import math
 from typing import Any
 
@@ -49,6 +50,17 @@ def _keys(args: dict) -> list[str]:
     if isinstance(keys, str):
         keys = keys.replace("+", " ").split()
     return [_key(k) for k in keys if str(k).strip()]
+
+
+def parse_message(message) -> list[dict]:
+    """A chat reply's tool calls as [{"name", "args"}]; calls whose arguments aren't JSON are left out."""
+    out = []
+    for c in getattr(message, "tool_calls", None) or []:
+        try:
+            out.append({"name": c.function.name, "args": json.loads(c.function.arguments or "{}")})
+        except (ValueError, TypeError):
+            pass
+    return out
 
 
 def same_call(a: dict, b: dict) -> bool:

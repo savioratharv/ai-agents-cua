@@ -115,13 +115,16 @@ def _held(keys: list[str], code: str) -> str:
 class HoloAgent:
     def __init__(self, client, log: CallLog, model: str = "holo", screen_size=(1920, 1080),
                  temperature: float = 0.8, images_to_keep: int = 5, keep_first_image: bool = True,
-                 tool_choice: str = "required", modifiers: bool = False):
+                 tool_choice: str = "required", modifiers: bool = False, vote: int = 1):
         # H's documented setting. With "auto", G1 run 1 showed Holo often ending with a plain-text report
         # instead of calling `answer` (193 of 584 steps), looping until the step cap. A probe on saved
         # screenshots showed "required" leaves its reasoning and tool calls unchanged.
         self.client, self.log, self.model, self.tool_choice = client, log, model, tool_choice
         self.modifiers = modifiers
         self.tools = TOOLS_MODIFIERS if modifiers else TOOLS
+        # Opt-in (router arm plan_stall_vote): sample `vote` replies per step and keep the one most others agree
+        # with (harness/vote.py). 1 = one sample, the request every earlier run sent.
+        self.vote = vote
         self.width, self.height = screen_size
         # Screenshot window matches UI-Mate's for parity: step-0 screenshot plus the latest five (6 in all).
         # H recommends at most the last 3; G1 uses the same window for both models instead.
@@ -139,6 +142,7 @@ class HoloAgent:
         self.task_suffix = ""
         self.note = ""
         self.finish_call: tuple[str, str, dict] | None = None
+        self.vote_log: list[dict] = []
 
     # -- helpers -------------------------------------------------------------------------------
     def _px(self, x: Any, y: Any) -> tuple[int, int]:
@@ -247,9 +251,16 @@ class HoloAgent:
         self._trim_images()
         self.turn += 1
         self.finish_call = None
+        extra = {"n": self.vote} if self.vote > 1 else {}
         resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=self.tools,
-                    tool_choice=self.tool_choice, temperature=self.temperature, seed=self.seed * 1000 + self.turn)
-        msg = resp.choices[0].message
+                    tool_choice=self.tool_choice, temperature=self.temperature, seed=self.seed * 1000 + self.turn,
+                    **extra)
+        pick, group = 0, None
+        if self.vote > 1:
+            from harness.vote import parse_message, vote
+            pick, group = vote([parse_message(ch.message) for ch in resp.choices])
+            self.vote_log.append({"turn": self.turn, "pick": pick, "group": group, "n": len(resp.choices)})
+        msg = resp.choices[pick].message
         calls = list(msg.tool_calls or [])
         self.messages.append({"role": "assistant", "content": msg.content or "",
                               "tool_calls": [{"id": c.id, "type": "function",
@@ -277,6 +288,8 @@ class HoloAgent:
         if not calls:
             self.parse_failures += 1
         self.last_parsed = parsed
-        response = json.dumps({"reasoning": reasoning_of(msg), "content": msg.content or "", "calls": parsed},
-                              ensure_ascii=False)
+        out = {"reasoning": reasoning_of(msg), "content": msg.content or "", "calls": parsed}
+        if group is not None:
+            out["vote"] = {"pick": pick, "group": group, "n": len(resp.choices)}
+        response = json.dumps(out, ensure_ascii=False)
         return response, actions or ["WAIT"]

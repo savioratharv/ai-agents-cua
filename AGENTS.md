@@ -49,8 +49,9 @@ These are not optional.
 | Path | What it is |
 |---|---|
 | `harness/holo_agent.py` | Holo agent: tool schema (0–1000 coords), opt-in `hold` keys on click and drag (`--modifiers`), prompt, screenshot window (first + latest 5), `_fix_coords` repair, router hooks (`task_suffix`, `note`, `reject_finish`). |
-| `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`, `plan_stall_check`, `plan_stall_escalate`; stall signals; Opus advisor calls; the Opus takeover of a done claim, or of a stuck attempt (after a gate rejection, or always); prompt variants `PLAN_STYLES` and `CHECK_STYLES`; per-attempt Opus and gate stats. |
+| `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`, `plan_stall_check`, `plan_stall_escalate`, `plan_stall_vote`; cached plans (`use_plan`); stall signals; Opus advisor calls; the Opus takeover of a done claim, or of a stuck attempt (after a gate rejection, or always); prompt variants `PLAN_STYLES` and `CHECK_STYLES`; per-attempt Opus and gate stats. |
 | `harness/decider.py` | Done gate for `plan_stall_gate`: one Gemini Decision 1 call per done claim via OpenRouter, threshold 0.50 fit offline. Shares its request code with `scripts/decider_offline.py`. Fails open. Needs `OPEN_ROUTER_KEY`. |
+| `harness/vote.py`, `scripts/vote_pilot.py` | Self-consistency voting over sampled Holo replies (`HoloAgent(vote=n)`, arm `plan_stall_vote`), and its offline pilot on logged steps. |
 | `harness/opus_agent.py` | Opus-alone agent (computer-use tool; also the takeover agent), the shared Opus client, and run-wide Opus spend tracking. |
 | `harness/runner.py` | The runner. See `python -m harness.runner --help`. |
 | `harness/llm.py`, `harness/aws_spot.py`, `harness/uimate.py`, `harness/offline.py` | vLLM client and output limits; spot launches; UI-Mate wrapper; stubs for tests. |
@@ -150,6 +151,7 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 | `--seed-key` | Seeds Holo by (key, task, repeat), so different arms and different runs are paired. Reuse `g4` to compare with G4. |
 | `--max-steps` | Model calls per attempt. The Opus advisor prompts state the same number; the Opus-alone prompt still says 30, and the takeover prompt states its own cap. `plan_stall_check` can run up to 4 Opus steps past it, so a claim at the cap still gets checked. |
 | `--budget-usd` | Stops the run once Opus spend passes it. |
+| `--plan-cache` / `--vote-n` | Cached step-0 plans by task (`tasks/make_plan_cache.py`), used instead of the Opus plan call; Holo samples per step for `plan_stall_vote` (default 5). |
 | `--only <task-id prefixes>` | Runs a subset of tasks. |
 | `--modifiers` | Holo's click and drag get a `hold` option (Ctrl/Shift/Alt), and the advisor prompts mention it. Off by default; every run through `g4-dev60` ran without it. |
 | `--plan-style short` | Opus's plan prompt asks for the route with the fewest actions (shortcuts, typing blocks of cells at once, the Name Box, one-line terminal commands). Default: the original prompt. |
