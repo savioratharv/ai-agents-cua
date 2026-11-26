@@ -5,8 +5,8 @@ Candidate, not a demonstrated accuracy or cost improvement. Same four tasks in
 historical baseline rows from `results/transition-guard-v2/baselines.json`.
 Historical plan_stall: 4/4, $0.12720 API. Holo Probe: 3/4, $0.12767 API.
 
-Changes: plain-text Opus plan requested under 180 words, at most two WHEN / EXPECT /
-IF WRONG checkpoints. Existing Holo progress schema only; no gate IDs, scope
+Changes: detailed one-time plain-text Opus plan with WHEN / EXPECT / IF WRONG
+checkpoints at consequential stages; no artificial word limit. Existing Holo progress schema only; no gate IDs, scope
 matching, precondition object, or pre-action report-format holds. Missing reports
 cannot request repair. Uncertainty requests ordinary local inspection, not paid
 repair. Report-triggered repair requires consecutive NOT_MET reports with a local
@@ -52,3 +52,11 @@ reconciled. No AWS instances were started this turn.
 Four-task live pilot is prepared but not started: the accessible Chrome window
 is a different profile and its window menu does not expose the Work AWS window.
 An asynchronous request to expose it is pending. No GPU kept idle while waiting.
+
+User steering before live launch: retain a sufficiently detailed one-time Opus
+plan. Cost optimization targets repeated takeovers, not plan truncation. The
+saved-frame diagnostic used manually compressed plans and does not validate
+this updated live planning prompt.
+
+Additional user steering: Holo performs ad hoc checks for unexpected UI states in
+ordinary action calls, outside planned checkpoints too. No periodic Opus checks.

@@ -1,10 +1,12 @@
-"""Compact plans and advisory checkpoints, without pre-action format gates."""
+"""Detailed plans and advisory checkpoints, without pre-action format gates."""
 from harness.router import Router
 
 PLAN_PROMPT = '''Plan this desktop task for a smaller model in at most {max_steps} actions.
-Use plain text, at most 180 words. Give the shortest reliable procedure, preserving
-source data and specifying output destinations. Prefer supported shortcuts and
-batch entry over long menu sequences. Include at most two checkpoints phrased:
+Use plain text and provide enough detail for reliable execution: exact UI labels,
+source ranges, output destinations, prerequisites, and recovery alternatives where
+relevant. Preserve source data. Prefer reliable supported shortcuts and batch
+entry over long menu sequences, without omitting necessary steps. Include
+checkpoints only at consequential stages, phrased:
 WHEN [specific dialog or stage], EXPECT [visible value/state], IF WRONG [one local
 inspection or correction]. A future unfinished stage is not a failed checkpoint.
 End with a brief check of requested output and saved state. No gate IDs, JSON,
@@ -20,6 +22,11 @@ class SimpleProbe(Router):
     def reset(self, *args, **kwargs):
         super().reset(*args, **kwargs)
         self.previous_status = None
+        self.holo.precondition_prompt = ("\nAlso check unexpected dialogs, failed clicks, changed selections, and suspicious "
+            "results as they arise, even outside planned checkpoints. Use your normal next action "
+            "to inspect or correct them and report visible evidence in progress. UNCERTAIN calls "
+            "for inspection, not an automatic request for Opus. Before finishing, inspect the "
+            "requested output and saved state. No extra report schema or exact IDs are required.\n")
 
     def _opus(self, kind, system, text, png):
         if kind == 'plan':
