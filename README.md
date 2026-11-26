@@ -389,33 +389,33 @@ Arm `plan_stall_escalate`: `plan_stall` until the stall signal fires a second ti
 - **The target:** attempts that run out of steps, which no done check reaches.
 - **How the rule was chosen:** on `g4-dev60`'s `plan_stall` logs, it fires on 13 of 29 failures (8 of the 10 capped ones) and on 7 of 85 passes.
 - **Pairing:** by (task, repeat) with `g4-dev60` (seed key `g4`), the same 57 × 2 design. Runner arguments are in AGENTS.md.
-- **Coverage:** 110 of 114 attempts scored. Four repeat-2 attempts (347ef137, 57667013, adf5e2c3, d9b7c649) were voided by serving timeouts, then cut off when Opus spend reached the run's cap. They're left out of both sides of every comparison below.
+- **Coverage:** all 114 attempts scored, with no errors. Four repeat-2 attempts (347ef137, 57667013, adf5e2c3, d9b7c649) were voided by serving timeouts and cut off by the Opus cap; they were run afterwards in a separate 4-VM launch.
 
-| On the same 110 (task, repeat) pairs | Passes | Mean score | Ran out of steps | Opus $ per attempt |
+| On the 57 dev tasks × 2, paired | Passes | Mean score | Ran out of steps | Opus $ per attempt |
 |---|---|---|---|---|
-| plan_stall (`g4-dev60`) | 83 | 78.5% | 9 | $0.035 |
-| plan_stall_check (`g4-dev60`) | 88 | 83.1% | 10 | $0.086 |
-| **plan_stall_escalate (`g4-esc60`)** | **87** | **81.7%** | **4** | **$0.057** |
+| plan_stall (`g4-dev60`) | 85/114 | 77.5% | 10 | $0.035 |
+| plan_stall_check (`g4-dev60`) | 90/114 | 82.0% | 11 | $0.087 |
+| **plan_stall_escalate (`g4-esc60`)** | **88/114** | **79.7%** | **7** | **$0.057** |
 
 - **No significant difference from either arm:**
-  - vs plan_stall: +3.1 points of mean score, 95% CI [−4.3, +10.3], 9 wins / 5 losses, McNemar p = 0.42;
-  - vs plan_stall_check: −1.5 points, CI [−9.3, +5.8], 8 / 9, p = 1.0.
+  - vs plan_stall: +2.2 points of mean score, 95% CI [−5.2, +9.3], 9 wins / 6 losses, McNemar p = 0.61;
+  - vs plan_stall_check: −2.3 points, CI [−9.8, +5.0], 8 / 10, p = 0.82.
 - **Repeat 1 alone looked better** (85.7% vs 80.4% for plan_stall). With repeat 2 added the gap shrank, as expected from run-to-run noise.
 - **What the 18 handovers did** (8.0 Opus steps on average, $3.13 in all, about 17¢ each):
   - 13 of the 18 attempts passed.
   - 3 were rescues (04d9aeaf r1, 415ef462 r2, 6054afcb r2): plan_stall failed them, two at the step cap.
   - 1 was a loss: f918266a r1.
   - The other 14 ended as in plan_stall.
-- **Fewer attempts run out of steps:** 4 vs 9, which is the arm's target.
-- **Where the rest of the gain came from:** attempts that never escalated passed 74 of 92, against 72 for plan_stall.
+- **Fewer attempts run out of steps:** 7 vs 10, which is the arm's target.
+- **Where the rest of the gain came from:** attempts that never escalated passed 75 of 96, against 74 for plan_stall.
 - **Cost:**
-  - Opus $6.32 in the scored rows, about 1.6× plan_stall's per attempt and 0.66× the check arm's.
-  - Logged Opus spend over both launches, including voided attempts: $3.23 for repeat 1 and $4.26 for repeat 2.
+  - Opus $6.53 in the scored rows, about 1.6× plan_stall's per attempt and 0.66× the check arm's.
+  - Logged Opus spend over all launches, including voided attempts: $3.23 for repeat 1, $4.26 for repeat 2, and $0.21 for the last 4.
   - GPU + AWS about $7.
 
 **What we learned:**
-- **Handing stuck attempts to Opus does what it targets.** Capped attempts fell from 9 to 4, with 3 rescues against 1 loss.
-- **The overall effect is small and not significant on 110 attempts.**
+- **Handing stuck attempts to Opus does what it targets.** Capped attempts fell from 10 to 7, with 3 rescues against 1 loss.
+- **The overall effect is small and not significant on 114 attempts.**
   - It sits between plan_stall and plan_stall_check on success.
   - On cost it sits between them too: about 2¢ more per attempt than plan_stall, about 3¢ less than the check.
 - **The second stall trigger is a weak live predictor of failure:** 13 of the 18 attempts that tripped it passed.
@@ -445,7 +445,7 @@ Arm `plan_stall_escalate`: `plan_stall` until the stall signal fires a second ti
 | Opus checks every done claim (`g4-check60`) | $4.61 | ~$3 |
 | Aborted misconfigured launch (`g4-check60-noplan`) | $1.29 | ~$2 |
 | Full dev set at 60 steps, two arms (`g4-dev60`) | $13.86 | ~$8.30 (GPU $4.80, VMs $3.30, controller $0.20) |
-| Opus takes over a stuck attempt (`g4-esc60`, both repeats), plus two stalled launches | $7.49 logged + ~$1.85 | ~$7 + ~$3.50 |
+| Opus takes over a stuck attempt (`g4-esc60`, both repeats), plus two stalled launches | $7.70 logged + ~$1.85 | ~$8 + ~$3.50 |
 
 - **Per Holo attempt, GPU and VMs:**
   - about 3.5¢ when a run keeps the GPU busy: in `g4-dev60`, 2.1¢ GPU and 1.5¢ VMs;
