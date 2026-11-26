@@ -1,0 +1,34 @@
+# Opus-to-Holo transfer audit — 2026-11-26
+
+Status: offline investigation; no new paid runs. This is a hypothesis, not a demonstrated performance improvement.
+
+## Available evidence
+
+Fetched origin and inspected main, done-gate-takeover, and anirudh/vm-done-check. G2 Holo and G3 Opus summaries are tracked; original trajectories are not. .gitignore explicitly keeps trajectories and screenshots local. Local G2/G3 directories also lack trajectories. The 114 probe-dev60-v1 trajectories are available locally.
+
+Joining G2 scored failures to full-credit G3 results (g3-opus plus g3-opus-always) gives 69 unsuccessful Holo attempts across 44 tasks. Twelve of these pairs have an Opus FAIL termination with full credit: correct infeasibility must be analyzed separately from successful execution. These are historical, outcome-selected comparisons, not a matched controlled experiment.
+
+## Concrete counterexample in our available trace
+
+Task d68204bf-11c1-4b13-b48b-d303c73d4bf6, holo_probe repeat 1, score 0; historical Opus DONE with full credit. Opus original actions are unavailable, so no claim is made about its solution.
+
+Our recorded Holo actions used an image width of 962, computed w=W//3, cropped three equal-width boxes, and created an output of width 3*w=960. The agent subsequently described 960x1280 as matching the original 962x1280. This is a directly observable contradiction in the recorded actions and claims, independent of the benchmark evaluator. It is not established as the sole cause of the score.
+
+The same trace describes blue in the middle as coolest, then declares that warmest-to-coolest ordering is satisfied. This supports investigating contradictory evidence, rather than trusting a MET label. Screenshots have not been inspected here, so visual claims remain agent reports, not independently verified observations.
+
+## Transfer hypothesis
+
+Represent reusable procedures as applicability, prerequisites, operations, invariants, observable completion evidence, and recovery conditions. Retrieve them locally; Holo produces the task-specific plan without a mandatory Opus call. Do not retrieve benchmark solutions, expected evaluator answers, fixed coordinates, or same-task demonstration answers for held-out evaluation.
+
+An example general invariant is preserving image dimensions unless resizing or cropping was requested. Another is treating contradictory measurements as unresolved, even when the status label says MET. These are candidate procedures, not rules validated on live tasks.
+
+Keep Opus takeover available. Its input should contain the unmet objective, observations with provenance, executed actions, relevant procedure, and remaining requirements. Its exit should be an observed recovery condition, bounded by a hard call/token allowance; exhaustion is unresolved, never implicitly successful. Preserve executed actions and explicit verified/unverified state when handing back.
+
+## Experiment sequence
+
+1. Obtain existing G2/G3 trajectories from their owner/storage; no paid Opus regeneration solely for this audit.
+2. Compare observable actions, tool results, observation collection, and explicit state; do not rely on hidden reasoning access.
+3. Derive procedures on development task families, separating both repeats together. Freeze procedures before evaluation on other development families; leave G5 untouched.
+4. First ablation: retrieved procedures plus Holo planning versus the existing method, holding takeover, action tools, and budgets fixed. Reuse historical Atharva baselines only where task/seed/settings align; label historical comparisons.
+5. Then independently test recovery-objective takeover. Successful teacher traces alone cannot prove intervention benefit in a diverged state.
+6. Report completion, API dollars/success, API dollars/task, offline procedure-construction cost, and GPU/AWS separately. Matching Opus remains unproven until a suitably powered paired evaluation with a predeclared acceptable performance margin.
