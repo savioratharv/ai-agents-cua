@@ -1,6 +1,6 @@
 # Transition guard v1 — small integrated harness pilot
 
-Status: prepared; no live results yet. Explicit user request: try the new run;
+Status: launched Nov 26 at approximately 16:35 UTC (11:35 EST), run transition-guard-v1; no live results yet. Explicit user request: try the new run;
 Opus planning retained. Same eight tasks as local-plan-v1, repeat 1, seed g4,
 60 steps. Reuse historical plan_stall (7/8, $0.29716 API) and Holo Probe
 (5/8, $0.62694 API); no baseline reruns. Historical Opus 7/8, cost unavailable.
@@ -35,3 +35,10 @@ failure analysis are development diagnostics, not held-out confirmation. G5 unto
 Tests cover pre-execution interception, no stale completion permission, changing
 coordinate drags, no Opus cost for initial holds, repair cap, history continuity,
 late-repair refusal and selector ambiguity. 18 focused tests passed locally.
+
+Launch: controller 97 tests passed; no active tagged project workers or project GPU
+app before launch. Existing controller reused. Watcher service and 45-minute timer
+verified active, controller 55-minute shutdown backstop armed. Local compact watcher
+started. Modal workspace metered month total $52.74718 before credits, including
+unrelated projects; retain project attribution and overhead accounting caveats.
+Execution code 87ebbc5; no policy changes during this run.
