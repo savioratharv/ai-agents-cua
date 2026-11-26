@@ -1,16 +1,16 @@
 # Same-task Probe comparison — running
 
-Incomplete snapshot: 24/48 attempts scored. No method ranking yet.
+Incomplete snapshot: 37/48 attempts scored. No method ranking yet.
 
 Same eight tasks, two repeats per arm. See [frozen protocol](PROBE_PAIRED_PROTOCOL.md).
 
 | Arm | Completed / planned | Full passes |
 |---|---:|---:|
-| holo_probe | 8 / 16 | 4 |
-| paired_stall | 10 / 16 | 4 |
-| paired_check | 6 / 16 | 3 |
+| holo_probe | 12 / 16 | 7 |
+| paired_stall | 13 / 16 | 7 |
+| paired_check | 12 / 16 | 8 |
 
-Recorded physical API usage, including cached plans and unfinished traces: at least $1.71480. This is a usage estimate, not an invoice.
+Recorded physical API usage, including cached plans and unfinished traces: at least $2.81960. This is a usage estimate, not an invoice.
 
 Uneven completion means these totals are not directly comparable yet. Final analysis will use matched task/repeat keys, full standalone planning charges, task-cluster uncertainty, and separate GPU/AWS accounting.
 
