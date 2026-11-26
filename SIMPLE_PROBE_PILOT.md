@@ -27,3 +27,28 @@ Stop on recurring infrastructure failures and do not automatically expand the se
 
 Validation: 136 local tests passed, two unavailable OSWorld-config tests deselected.
 Includes real report→repair→handoff history regression. Benchmark not launched yet.
+
+Additional frozen reference: Anirudh's stall-handoff, same four task/repeat keys,
+4/4 for $0.11217 API. All-source rows saved in
+results/simple-probe-smoke4/baselines.json. Since both team baselines already
+pass all four, this is a regression and cost screen, not evidence of higher
+accuracy. Broader paired evaluation is conditional on a promising pilot.
+
+## Saved-frame result
+
+`simple-report-probe-v1`: two Holo calls, zero Opus calls ($0 Opus API), zero
+executed desktop actions. Both frames produced appropriate proposed actions, valid
+ordinary progress reports, zero holds and zero takeovers. Previous scoped version
+held both frames. Input tokens fell from 13,298 to 9,593 (27.9%); combined inference
+latency 18.862s versus 23.354s, a single unreplicated diagnostic. This is not a
+benchmark accuracy result or evidence of cheaper fresh Opus planning. Plans were
+manually compressed from the previous Opus plans to isolate interface behavior.
+
+GPU separately: one short L40S deployment, immediate cleanup followed by an
+independent stopped/zero-task verification. Detached seven-minute watchdog armed
+before deployment and cancelled only after verified stop. Exact invoice cost not
+reconciled. No AWS instances were started this turn.
+
+Four-task live pilot is prepared but not started: the accessible Chrome window
+is a different profile and its window menu does not expose the Work AWS window.
+An asynchronous request to expose it is pending. No GPU kept idle while waiting.

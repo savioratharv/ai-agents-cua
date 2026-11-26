@@ -1,0 +1,2 @@
+{"id": "calc_append", "actions_executed": false, "opus_calls": 0, "held": false, "takeovers": 0, "calls": [{"latency_s": 8.921, "prompt_tokens": 4804, "completion_tokens": 252, "cached_tokens": null, "finish_reason": "tool_calls", "attempt": 0}]}
+{"id": "terminal_ready", "actions_executed": false, "opus_calls": 0, "held": false, "takeovers": 0, "calls": [{"latency_s": 9.941, "prompt_tokens": 4789, "completion_tokens": 357, "cached_tokens": null, "finish_reason": "tool_calls", "attempt": 0}]}
