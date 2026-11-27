@@ -502,4 +502,14 @@ their $0.12720/$0.11217 API totals; not a cost win or broad accuracy claim.
 
 ## Latest full checkpoint comparison
 
-[Completed 228-attempt comparison](CHECKPOINT_FULL_RESULTS.md): assistive checkpoints91/114, evidence-in-advice86/114, versus reused completion-check baseline90/114. Assistive checkpoints cost3.2%more API; no demonstrated accuracy-and-cost improvement. Full results, limitations and cleanup are documented.
+[Completed 228-attempt comparison](CHECKPOINT_FULL_RESULTS.md), using the same 57 tasks and two repeats per method. Existing baseline results were reused.
+
+| Method | Passed | API cost | API cost/success |
+|---|---:|---:|---:|
+| Opus plan + stall advice | 85/114 | $3.98012 | $0.04682 |
+| Opus plan + stall advice + completion takeover | 90/114 | $9.88440 | $0.10983 |
+| Opus plan + stall-triggered takeover | 88/114 | $6.52970 | $0.07420 |
+| **Completion takeover + assistive checkpoints** | **91/114** | $10.20041 | $0.11209 |
+| Completion takeover + checkpoints + evidence in stall advice | 86/114 | $10.02075 | $0.11652 |
+
+API costs include planning and exclude GPU/AWS. Assistive checkpoints achieved one additional pass over the completion-takeover baseline at 3.2% higher API cost. The accuracy difference is not statistically conclusive; better accuracy at lower cost has not been demonstrated. See the full report for limitations and cleanup verification.

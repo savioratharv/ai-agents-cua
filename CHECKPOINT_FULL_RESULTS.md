@@ -7,11 +7,11 @@ voids, gave-ups or missing outcomes. Baselines were reused, never rerun.
 
 | Method | Passed | API cost | API cost/success |
 |---|---:|---:|---:|
-| Atharva/team plan_stall |85/114|$3.98012|$0.04682|
-| Atharva/team plan_stall_check |90/114|$9.88440|$0.10983|
-| Anirudh plan_stall_escalate |88/114|$6.52970|$0.07420|
-| Ours: assistive checkpoints |91/114|$10.20041|$0.11209|
-| Ours: checkpoints + evidence in stall advice |86/114|$10.02075|$0.11652|
+| Opus plan + stall advice | 85/114 | $3.98012 | $0.04682 |
+| Opus plan + stall advice + completion takeover | 90/114 | $9.88440 | $0.10983 |
+| Opus plan + stall-triggered takeover | 88/114 | $6.52970 | $0.07420 |
+| **Completion takeover + assistive checkpoints** | **91/114** | $10.20041 | $0.11209 |
+| Completion takeover + checkpoints + evidence in stall advice | 86/114 | $10.02075 | $0.11652 |
 
 API comparison attributes the entire original plan cost to each method, even
 though both shared the same freshly generated plan for a task/repeat. Actual
@@ -26,7 +26,7 @@ Assistive checkpoints have the highest observed full-pass count among these
 rows, but only one additional pass over the original completion-check method,
 with3.2%higher API spend and2.1%higher API cost per success. The six-task pilot's
 cost reduction did not generalize. This does NOT establish better accuracy at
-lower cost, nor statistical superiority. Against Anirudh's escalation method,
+lower cost, nor statistical superiority. Against the stall-triggered takeover method,
 three additional passes cost56.2%more API.
 
 Matched assistive-checkpoint versus completion-check baseline:9wins,8losses,
