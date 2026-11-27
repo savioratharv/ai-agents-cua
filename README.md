@@ -511,7 +511,7 @@ their $0.12720/$0.11217 API totals; not a cost win or broad accuracy claim.
 | Holo + Opus plan + stall advice + check every claim | 82.0% | ~$0.12 | ~$0.15 | 8.2 |
 | Holo + Opus plan + stall advice + escalate when stuck | 79.7% | ~$0.09 | ~$0.12 | 8.2 |
 | Holo (voting) + Opus plan + stall advice³ | 83.9% | ~$0.09 | ~$0.10 | 8.7 |
-| **Holo + Opus plan + stall advice + check every claim + assistive checkpoints** | **83.7%** | **~$0.15–0.16** | **~$0.18–0.19** | **10.7** |
+| Holo + Opus plan + stall advice + check every claim + assistive checkpoints | 83.7% | ~$0.15–0.16 | ~$0.18–0.19 | 10.7 |
 | Holo + Opus plan + stall advice + check every claim + checkpoints + evidence in stall advice | 79.3% | ~$0.14–0.16 | ~$0.18–0.20 | 9.9 |
 | Kimi alone³ | 73.7% | ~$0.32 | ~$0.43 | 5.4 |
 | Opus alone | 96.2% | ~$0.17 | ~$0.17 | 3.7 |

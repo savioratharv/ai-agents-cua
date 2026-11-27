@@ -14,7 +14,7 @@ voids, gave-ups or missing outcomes. Baselines were reused, never rerun.
 | Holo + Opus plan + stall advice + check every claim | 82.0% | ~$0.12 | ~$0.15 | 8.2 |
 | Holo + Opus plan + stall advice + escalate when stuck | 79.7% | ~$0.09 | ~$0.12 | 8.2 |
 | Holo (voting) + Opus plan + stall advice³ | 83.9% | ~$0.09 | ~$0.10 | 8.7 |
-| **Holo + Opus plan + stall advice + check every claim + assistive checkpoints** | **83.7%** | **~$0.15–0.16** | **~$0.18–0.19** | **10.7** |
+| Holo + Opus plan + stall advice + check every claim + assistive checkpoints | 83.7% | ~$0.15–0.16 | ~$0.18–0.19 | 10.7 |
 | Holo + Opus plan + stall advice + check every claim + checkpoints + evidence in stall advice | 79.3% | ~$0.14–0.16 | ~$0.18–0.20 | 9.9 |
 | Kimi alone³ | 73.7% | ~$0.32 | ~$0.43 | 5.4 |
 | Opus alone | 96.2% | ~$0.17 | ~$0.17 | 3.7 |
@@ -32,7 +32,7 @@ voids, gave-ups or missing outcomes. Baselines were reused, never rerun.
 | Opus plan + stall advice | 85/114 | $3.98012 | $0.04682 |
 | Opus plan + stall advice + completion takeover | 90/114 | $9.88440 | $0.10983 |
 | Opus plan + stall-triggered takeover | 88/114 | $6.52970 | $0.07420 |
-| **Completion takeover + assistive checkpoints** | **91/114** | $10.20041 | $0.11209 |
+| Completion takeover + assistive checkpoints | 91/114 | $10.20041 | $0.11209 |
 | Completion takeover + checkpoints + evidence in stall advice | 86/114 | $10.02075 | $0.11652 |
 
 API comparison attributes the entire original plan cost to each method, even
