@@ -1,0 +1,37 @@
+{
+  "seed": 261127,
+  "size": 6,
+  "rule": "One task per six seeded sampled domains from G4; excludes all four prior smoke tasks; no filtering by outcomes. Both arms repeat1 seedg4 share full Opus plans.",
+  "tasks": [
+    {
+      "task": "2ae9ba84-3a0d-4d4c-8338-3a1478dc5fe3",
+      "domain": "chrome",
+      "instruction": "Lately I have changed my English name to Thomas. I want to update my username. Could you help me change the username in chrome profiles to Thomas?"
+    },
+    {
+      "task": "8ea73f6f-9689-42ad-8c60-195bbf06a7ba",
+      "domain": "gimp",
+      "instruction": "Can you enhance this low-resolution photo to high-resolution without increasing the file size?"
+    },
+    {
+      "task": "4de54231-e4b5-49e3-b2ba-61a0bec721c0",
+      "domain": "libreoffice_calc",
+      "instruction": "I have compute the acceleration in row 2 and I want you to fill out other rows for column B and D. Next concatenate the values from columns A to D, including their headers (the pattern is \"Header: cell value, ..., Header: cell value\"), into a new column named \"Combined Data\" for all rows. In the new column, only keep 2 decimal digits."
+    },
+    {
+      "task": "841b50aa-df53-47bd-a73a-22d3a9f73160",
+      "domain": "libreoffice_impress",
+      "instruction": "Add a note \"APP\" into the slide and give the slide a purple background color."
+    },
+    {
+      "task": "9195653c-f4aa-453d-aa95-787f6ccfaae9",
+      "domain": "vlc",
+      "instruction": "I like watching movies (using VLC) on my laptop and sometimes the volume is too low for my taste even when the volume in VLC is set to the maximum of 125% on the volume control. Can you increase the max volume of the video to the 200% of the original volume?"
+    },
+    {
+      "task": "7c4cc09e-7a92-40dd-8338-b2286535c4ed",
+      "domain": "vs_code",
+      "instruction": "Please help me change the display language of VS Code to \"Arabic\" without using any extensions."
+    }
+  ]
+}
