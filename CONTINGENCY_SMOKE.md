@@ -36,3 +36,6 @@ Launched2026-11-27 14:50:25EST (19:50:25UTC), code8897c69. Runner confirmed
 Watcher, GPU/worker deadline and controller shutdown verified active. Read-only
 GPU sampling and local compact result preservation started. Completion follow-up
 scheduled every15minutes; no further run is authorized by that monitor.
+
+Completed: [results and trace analysis](CONTINGENCY_SMOKE_RESULTS.md).
+Control 5/6, recovery 6/6; recovery had higher API cost per success. Compute off.
