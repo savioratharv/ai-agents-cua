@@ -17,7 +17,7 @@ while subprocess.run(['tmux','has-session','-t',run],capture_output=True).return
         candidates=[x for x in json.loads(r.stdout) if x.get('app_name')=='cua-vllm-holo']
         row['containers']=len(candidates)
         if len(candidates)==1 and candidates[0].get('start_time')!='Pending':
-            r=subprocess.run([modal,'container','exec','--no-pty',candidates[0]['container_id'],
+            r=subprocess.run([modal,'container','exec','--no-pty',candidates[0]['container_id'],'--',
                 'nvidia-smi','--query-gpu=utilization.gpu,memory.used,memory.total,power.draw',
                 '--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=25)
             row.update(returncode=r.returncode,sample=r.stdout.strip()[:500])
