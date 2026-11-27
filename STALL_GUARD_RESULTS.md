@@ -59,10 +59,8 @@ prelaunch total estimate was$2–4, not measured spend.
 
 Compact evidence and all six result files were synced locally before shutdown.
 Modal independently confirmed cua-vllm-holo stopped17:50:42EST with zero tasks,
-16seconds after runner completion. Runner logs record all six worker instances
-terminated. The completion watcher had a300second fetch window followed by
-controller shutdown; the controller was unreachable at the next check, consistent
-with shutdown, but its final EC2 state could not yet be independently verified.
-Chrome control timed out and briefly reported local disk exhaustion. A follow-up
-remains solely for final shutdown verification; no new experiments are permitted.
+16seconds after runner completion. A refreshed AWS EC2 console check on
+November 27 independently confirmed the controller `i-05fdf1af10644a93a`
+**Stopped** and all six run worker instances **Terminated**. Final cleanup is
+verified, and the cleanup-only follow-up automation has been deleted.
 Unrelated Modal applications belong to other work and were left untouched.
