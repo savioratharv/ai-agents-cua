@@ -30,3 +30,9 @@ action parity, unchanged stall triggers/call counts, five-candidate sampling and
 shared spend accounting. Local disk exhaustion prevented broader tests; generated
 Python bytecode was removed and older local logs compressed losslessly. No result
 trajectories were deleted. Broader tests run on the controller before launch.
+
+Launched2026-11-27 14:50:25EST (19:50:25UTC), code8897c69. Runner confirmed
+12attempts on6slots;181remote tests passed(two existing integration tests excluded).
+Watcher, GPU/worker deadline and controller shutdown verified active. Read-only
+GPU sampling and local compact result preservation started. Completion follow-up
+scheduled every15minutes; no further run is authorized by that monitor.
