@@ -62,6 +62,17 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
+### On-demand recovery smoke (2026-11-27)
+
+[Results and cost accounting](DEMAND_RECOVERY_RESULTS.md): both on-demand
+recovery variants passed6/6. Standalone API was$0.11577 without caching and
+$0.11733 with caching; total physical API$0.13343 after sharing initial plans.
+Each made one VLC advice call, which Opus judged an on-track false alarm.
+Caching wrote875tokens but had no reuse. The historical upfront-branch arm
+passed6/6 at$0.20716; differing plans prevent a causal improvement claim.
+GPU/AWS billing is separate and unreconciled; sampled GPU utilization42.9%.
+All experiment compute stopped. No larger run launched.
+
 ### Current routing work on this branch
 
 [Opus transfer audit and local-planning ablation](OPUS_TRANSFER_AUDIT.md):

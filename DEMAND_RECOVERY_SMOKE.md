@@ -52,3 +52,7 @@ Launched 2026-11-27 16:27:36EST (21:27:36UTC), code22fede5. Runner confirmed
 excluded. Independent deadline timers and completion watcher confirmed active;
 compact result sync and GPU utilization sampling started. Existing controller
 reused; no project workers were running before launch.
+
+Completed: [results and accounting](DEMAND_RECOVERY_RESULTS.md). Both arms6/6;
+standalone API$0.11577/$0.11733. Cache write875tokens, zero reads. Both recovery
+calls were on-track false alarms; no proven rescue. All experiment compute off.
