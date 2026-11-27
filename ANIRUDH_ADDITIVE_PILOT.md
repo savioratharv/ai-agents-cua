@@ -62,3 +62,32 @@ Started 2026-11-27 07:41 UTC from code commit 54a328f. Runner confirmed
 GPU/worker deadline and 45-minute controller shutdown were verified active.
 Local validation: 173 passed, 2 existing integration tests deselected; remote
 source-parity and GPU-cleanup validation: 14 passed. Results pending.
+
+## First paired result and additive advice-context extension
+
+All 12 attempts finished: control 6/6, assistive checkpoints 6/6. API cost with
+full plan cost attributed to each arm: control $0.48305 ($0.08051/success),
+checkpoints $0.41964 ($0.06994/success). Actual paid API across both was $0.79563;
+shared planning avoids paying twice. GPU/AWS are separate, not included here.
+Six development tasks cannot establish superiority; two are infeasible tasks
+where correctly declaring infeasibility counts as benchmark success.
+
+New run: `anirudh-context6-v1`, only `anirudh_checkpoint_context`, the same six
+tasks, seed g4, one repeat. Reuse all six exact saved plans from the paired run;
+do not rerun either comparison arm. Keep source plan cache files unchanged and
+attribute their original plan cost to this method as well. Same L40S and six
+parallel t3.medium workers; existing controller only. Incremental allocation
+up to $4 total, API threshold $1 plus in-flight margin, 30-minute worker/GPU
+backstop and 40-minute controller shutdown; completion cleanup remains armed.
+
+Only change from checkpoint arm: if two consecutive valid Holo reports say
+NOT_MET for the same expected state (case-insensitive exact text), enrich an
+already-triggered stall advice call with those reports, each field capped at
+500 characters. Reports describe previous observations, are explicitly unverified,
+and may already have been corrected by the latest action. All triggers, cooldowns,
+call limits, planning and final takeover remain identical. Other statuses or
+missing reports never trigger calls or suppress independent checks. Exact text
+matching is deliberately conservative; record enrichment frequency to distinguish
+an inactive treatment from a useful or harmful treatment. No automatic semantic
+matching or extra model calls. This is a sequential extension with reused controls,
+not a newly randomized concurrent three-arm trial.

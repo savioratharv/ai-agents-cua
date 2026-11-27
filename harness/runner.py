@@ -156,6 +156,7 @@ class Runner:
             advisor = Advisor(opus.make_client(), calls, effort=self.args.effort or "medium")
             make_opus = lambda n: opus.OpusAgent(opus.make_client(), calls, effort=self.args.effort, max_steps=n)
             return AdditiveRouter(holo, advisor, "plan_stall_check", seed=seed,
+                                  checkpoint_advice=arm == "anirudh_checkpoint_context",
                                   max_steps=self.args.max_steps, make_opus=make_opus,
                                   shared_plan_dir=str(self.out / "anirudh_plans") if self.args.shared_checkpoint_plan else None)
         if kind == "router":

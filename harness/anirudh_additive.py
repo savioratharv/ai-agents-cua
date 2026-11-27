@@ -53,15 +53,29 @@ class CheckedHolo(HoloAgent):
         return response, actions
 
 class AdditiveRouter(Router):
-    def __init__(self, *args, shared_plan_dir=None, **kwargs):
+    def __init__(self, *args, shared_plan_dir=None, checkpoint_advice=False, **kwargs):
+        self.checkpoint_advice = checkpoint_advice
         self.plan_dir = Path(shared_plan_dir) if shared_plan_dir else None
         super().__init__(*args, **kwargs)
 
     def reset(self, *args, **kwargs):
         super().reset(*args, **kwargs)
-        self.stats.update(checkpoint_checks=0, checkpoint_missing=0)
+        self.checkpoint_reports = []
+        self.stats.update(checkpoint_checks=0, checkpoint_missing=0, checkpoint_advice=0)
 
     def _opus(self, kind, system, text, png):
+        if kind == 'advice' and self.checkpoint_advice:
+            recent = self.checkpoint_reports[-2:]
+            # Two consecutive reports allow a normal Holo correction in between.
+            if (len(recent) == 2 and all(r and r['status'] == 'NOT_MET' for r in recent)
+                    and recent[0]['expected'].strip().casefold() == recent[1]['expected'].strip().casefold()):
+                evidence = [{k: r[k][:500] for k in ('status', 'expected', 'evidence')} for r in recent]
+                text += ('\n\nHolo reported this mismatch on its previous two observations '
+                         '(before their actions). These are unverified model reports; '
+                         'the latest action may have corrected it. Compare with the current '
+                         'screenshot rather than assuming it still holds:\n' + json.dumps(evidence))
+                self.stats['checkpoint_advice'] += 1
+                self.events.append({'checkpoint_advice_context': evidence})
         if kind != 'plan' or self.plan_dir is None:
             return super()._opus(kind, system, text, png)
         key = hashlib.sha256((system+'\n'+text).encode()).hexdigest()
@@ -84,6 +98,7 @@ class AdditiveRouter(Router):
         response, actions = super().predict(instruction,obs)
         if self.holo.checks and self.takeover is None:
             report = self.holo.report
+            self.checkpoint_reports.append(copy.deepcopy(report))
             self.stats['checkpoint_checks'] += 1
             self.stats['checkpoint_missing'] += report is None
         return response,actions

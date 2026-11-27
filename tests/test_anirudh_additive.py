@@ -65,3 +65,33 @@ def test_budget_counter_is_shared_with_runner():
     from harness.opus_agent import SPEND
     from harness.anirudh_reference.router import SPEND as advisor_spend
     assert opus.SPEND is SPEND and advisor_spend is SPEND
+
+def test_context_only_enriches_existing_stall_call_and_preserves_trigger():
+    def run(context):
+        report={'status':'NOT_MET','expected':'Purple selected','evidence':'Indigo visible'}
+        calls=[_resp(tool_calls=[_call(i,'click',element='target',x=100,y=200,progress=report)]) for i in range(5)]
+        h=CheckedHolo(FakeClient(calls),CallLog(),checks=True)
+        a=FakeAdvisor(['Full plan','Inspect selected color'])
+        r=AdditiveRouter(h,a,'plan_stall_check',max_steps=60,make_opus=lambda n:FakeOpus(),checkpoint_advice=context)
+        for _ in range(5):
+            r.predict('Task',{'screenshot':png('same')})
+        return r,a
+    control,a=run(False); treatment,b=run(True)
+    assert control.stats['triggers']==treatment.stats['triggers']
+    assert control.stats['opus_calls']==treatment.stats['opus_calls']==2
+    assert a.asked[0]==b.asked[0]
+    assert b.asked[1][1].startswith(a.asked[1][1])
+    assert 'unverified model reports' in b.asked[1][1]
+    assert treatment.stats['checkpoint_advice']==1
+    assert control.takeover is treatment.takeover is None
+
+
+def test_context_ignores_missing_uncertain_met_or_different_checkpoints():
+    report={'status':'NOT_MET','expected':'Purple','evidence':'Indigo'}
+    for recent in ([None,report], [report,dict(report,status='UNCERTAIN')],
+                   [report,dict(report,status='MET')], [report,dict(report,expected='Saved')]):
+        r,h,a,actor,c=build(AdditiveRouter,checks=True)
+        r.checkpoint_advice=True;r.checkpoint_reports=recent;r.events=[]
+        r._opus('advice','system','original',png('a'))
+        assert a.asked==[('system','original')]
+        assert r.stats['checkpoint_advice']==0
