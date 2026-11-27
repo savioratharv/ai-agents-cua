@@ -48,3 +48,10 @@ method for comparable deployment economics, but count that spend only once in
 actual experiment spending. Holo GPU/AWS costs separate, not included in API.
 Six pairs are a pilot and cannot establish small gains or broad superiority.
 Execution status: prepared; launch verification will be recorded below.
+
+Launched November27 shortly before05:05UTC (00:05EST),12 attempts on6slots.
+All166 available local tests passed (2 OSWorld-config tests excluded);20 focused
+remote tests passed. No active project workers or Holo deployment before startup.
+Controller reused after console-confirmed Stopped. Completion watcher active;
+independent cleanup at05:38:37UTC and controller backstop05:48:25UTC verified.
+Results pending; no accuracy/cost conclusion yet.
