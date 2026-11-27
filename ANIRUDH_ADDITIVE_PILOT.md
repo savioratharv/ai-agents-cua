@@ -91,3 +91,21 @@ matching is deliberately conservative; record enrichment frequency to distinguis
 an inactive treatment from a useful or harmful treatment. No automatic semantic
 matching or extra model calls. This is a sequential extension with reused controls,
 not a newly randomized concurrent three-arm trial.
+
+## Advice-context result
+
+All six extension attempts finished. `anirudh_checkpoint_context`: 5/6,
+actual incremental API $0.30246; comparable API including reused plans $0.40952,
+or $0.08190 per success. Impress 841b50aa failed; the other five passed.
+Crucially, checkpoint_advice enrichment count was ZERO across all six attempts.
+The two-consecutive-NOT_MET/same-expectation condition never enriched an advice
+call. This result does not measure a benefit or harm from evidence injection;
+it is effectively another stochastic run of assistive checkpoints. Do not scale
+this inactive treatment as a validated separate method. Need a development test
+that actually exercises enrichment before a full comparison of that addition.
+
+Assistive checkpoints' first paired result remains 6/6 at $0.41964 vs control
+6/6 at $0.48305 (13.1% lower API cost). These six-task observations are promising
+for cost but do not establish accuracy superiority or reliable savings.
+Both controller-side completion logs report WATCHER_FINISHED after cleanup;
+local result watcher also confirmed all six extension results and run completion.
