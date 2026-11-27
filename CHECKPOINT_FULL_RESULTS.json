@@ -1,0 +1,127 @@
+{
+  "arms": {
+    "plan_stall": {
+      "n": 114,
+      "passes": 85,
+      "mean_score": 0.7751175182491395,
+      "api": 3.98012,
+      "actual_paid": 3.98012,
+      "api_per_success": 0.04682,
+      "advice_calls": 76,
+      "takeover_calls": 0,
+      "takeover_usd": 0,
+      "enriched": 0
+    },
+    "plan_stall_check": {
+      "n": 114,
+      "passes": 90,
+      "mean_score": 0.8196963590049078,
+      "api": 9.8844,
+      "actual_paid": 9.8844,
+      "api_per_success": 0.10983,
+      "advice_calls": 72,
+      "takeover_calls": 293,
+      "takeover_usd": 5.97409,
+      "enriched": 0
+    },
+    "plan_stall_escalate": {
+      "n": 114,
+      "passes": 88,
+      "mean_score": 0.7966762214685972,
+      "api": 6.5297,
+      "actual_paid": 6.5297,
+      "api_per_success": 0.0742,
+      "advice_calls": 49,
+      "takeover_calls": 144,
+      "takeover_usd": 3.12579,
+      "enriched": 0
+    },
+    "anirudh_checkpoint": {
+      "n": 114,
+      "passes": 91,
+      "mean_score": 0.8369063799879985,
+      "api": 10.20041,
+      "actual_paid": 8.80286,
+      "api_per_success": 0.11209,
+      "advice_calls": 87,
+      "takeover_calls": 298,
+      "takeover_usd": 5.93024,
+      "enriched": 0
+    },
+    "anirudh_checkpoint_context": {
+      "n": 114,
+      "passes": 86,
+      "mean_score": 0.792904119174302,
+      "api": 10.02075,
+      "actual_paid": 8.86606,
+      "api_per_success": 0.11652,
+      "advice_calls": 66,
+      "takeover_calls": 309,
+      "takeover_usd": 6.11631,
+      "enriched": 45
+    }
+  },
+  "paired": {
+    "anirudh_checkpoint_vs_plan_stall": {
+      "wins": 15,
+      "losses": 9,
+      "difference": 0.05263157894736842,
+      "task_bootstrap_95ci": [
+        -0.043859649122807015,
+        0.14912280701754385
+      ]
+    },
+    "anirudh_checkpoint_vs_plan_stall_check": {
+      "wins": 9,
+      "losses": 8,
+      "difference": 0.008771929824561403,
+      "task_bootstrap_95ci": [
+        -0.06140350877192982,
+        0.07017543859649122
+      ]
+    },
+    "anirudh_checkpoint_vs_plan_stall_escalate": {
+      "wins": 12,
+      "losses": 9,
+      "difference": 0.02631578947368421,
+      "task_bootstrap_95ci": [
+        -0.06140350877192982,
+        0.11403508771929824
+      ]
+    },
+    "anirudh_checkpoint_context_vs_plan_stall": {
+      "wins": 11,
+      "losses": 10,
+      "difference": 0.008771929824561403,
+      "task_bootstrap_95ci": [
+        -0.07017543859649122,
+        0.08771929824561403
+      ]
+    },
+    "anirudh_checkpoint_context_vs_plan_stall_check": {
+      "wins": 9,
+      "losses": 13,
+      "difference": -0.03508771929824561,
+      "task_bootstrap_95ci": [
+        -0.11403508771929824,
+        0.043859649122807015
+      ]
+    },
+    "anirudh_checkpoint_context_vs_plan_stall_escalate": {
+      "wins": 9,
+      "losses": 11,
+      "difference": -0.017543859649122806,
+      "task_bootstrap_95ci": [
+        -0.09649122807017543,
+        0.06140350877192982
+      ]
+    }
+  },
+  "actual_new_api": 17.66892,
+  "gpu_samples": {
+    "n": 254,
+    "mean_utilization": 89.52362204724409,
+    "median_utilization": 100.0,
+    "fraction_at_100": 0.889763779527559
+  }
+}

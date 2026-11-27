@@ -1,0 +1,75 @@
+# Full checkpoint comparison — completed
+
+All228/228 attempts finished normally on2026-11-27 at09:10:54EST. Each new
+method ran the same57 G4 development tasks with repeats1and2, seedg4,60steps
+and native late-takeover allowance. Zero infrastructure/evaluator errors,
+voids, gave-ups or missing outcomes. Baselines were reused, never rerun.
+
+| Method | Passed | API cost | API cost/success |
+|---|---:|---:|---:|
+| Atharva/team plan_stall |85/114|$3.98012|$0.04682|
+| Atharva/team plan_stall_check |90/114|$9.88440|$0.10983|
+| Anirudh plan_stall_escalate |88/114|$6.52970|$0.07420|
+| Ours: assistive checkpoints |91/114|$10.20041|$0.11209|
+| Ours: checkpoints + evidence in stall advice |86/114|$10.02075|$0.11652|
+
+API comparison attributes the entire original plan cost to each method, even
+though both shared the same freshly generated plan for a task/repeat. Actual
+combined experiment API spend was$17.66892 across874paid calls. Failures are
+included. GPU and AWS costs are excluded from method API economics.
+The historical stall-escalation row includes its114scored attempts; its separate
+historical unscored/void spend is not included in that row. All new attempts scored.
+
+## Interpretation
+
+Assistive checkpoints have the highest observed full-pass count among these
+rows, but only one additional pass over the original completion-check method,
+with3.2%higher API spend and2.1%higher API cost per success. The six-task pilot's
+cost reduction did not generalize. This does NOT establish better accuracy at
+lower cost, nor statistical superiority. Against Anirudh's escalation method,
+three additional passes cost56.2%more API.
+
+Matched assistive-checkpoint versus completion-check baseline:9wins,8losses,
++0.88percentage points; task-cluster bootstrap95%CI[-6.14,+7.02]points.
+Evidence-in-advice versus completion-check baseline:9wins,13losses,
+-3.51points;95%CI[-11.40,+4.39]. Bootstrap10,000samples, seed261127, preserves
+both repeats within each sampled task. Baselines are historical; serving times
+and plans differ. This is selected G4 development data, not held-out G5 evidence.
+
+Evidence enrichment activated45times across66stall-advice calls. It was active
+in this full run, unlike the first pilot. Checkpoints alone used87advice calls
+and298takeover calls ($5.93024takeover API); evidence variant used66advice calls
+and309takeover calls ($6.11631takeover API). Fewer advice calls did not translate
+into better accuracy or lower cost per success. These are descriptive counts,
+not causal proof that any single mechanism caused a failure.
+
+## Compute and cleanup
+
+Wall runtime:04:09:59–09:10:54EST, about5h1m. OneL40S, eight t3.medium worker
+slots and the existing controller.254successful minute-spaced GPU samples:
+mean89.5%,median100%,89.0%of samples at100%. Early samples were unavailable
+until a CLI separator fix; snapshots are not a time-integrated utilization meter.
+
+GPU/Modal estimate about$10–11; AWS allowance about$3–5, neither reconciled to
+per-run billing. Estimated experiment total about$31–34 including actual API,
+below$40reservation. These are estimates, not provider invoices; retained storage
+can incur charges after compute stops.
+
+Modal reports GPU stopped09:11:09EST,15seconds after runner completion,zero
+containers. The completion watcher nevertheless failed GPU-stop verification
+and therefore did not execute its immediate controller shutdown. At the final
+check, independently verified GPU stopped andzero pending/running/stopping
+project workers; sent controller shutdown. AWS console independently confirms
+controller i-05fdf1af10644a93a Stopped. No new experiment started.
+
+## Artifacts
+
+- Frozen settings and operational deadline adjustment:CHECKPOINT_FULL_PROTOCOL.md
+- Reproducible aggregate and paired statistics:CHECKPOINT_FULL_RESULTS.json
+- All228per-attempt rows:results/checkpoint-dev60-v1/summary.jsonl
+- Recompute with `.venv/bin/python scripts/checkpoint_full_report.py` while local
+  per-attempt result artifacts are present. Baselines sourced from repository
+  g4-dev60 plus origin/anirudh/stall-handoff:g4-esc60.
+
+Next research decision should use matched failure traces; do not rerun or expand
+unchanged evidence injection on the claim that it is a new best method.

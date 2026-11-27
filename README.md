@@ -499,3 +499,7 @@ You'll need your own AWS account, Modal account and Opus access. OSWorld is clon
 4/4 passes, $0.19195 API ($0.04799/success), four detailed plans and zero repairs.
 Format-driven holds removed. Matches Atharva/Anirudh 4/4 but costs more than
 their $0.12720/$0.11217 API totals; not a cost win or broad accuracy claim.
+
+## Latest full checkpoint comparison
+
+[Completed 228-attempt comparison](CHECKPOINT_FULL_RESULTS.md): assistive checkpoints91/114, evidence-in-advice86/114, versus reused completion-check baseline90/114. Assistive checkpoints cost3.2%more API; no demonstrated accuracy-and-cost improvement. Full results, limitations and cleanup are documented.
