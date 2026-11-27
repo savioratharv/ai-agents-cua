@@ -64,3 +64,12 @@ existing advice events;3missing latest reports correctly omitted evidence.
 A read-only controller-side sampler records GPU activity/memory/power each minute
 while the runner is alive. Startup/pending samples are recorded separately.
 No full-run outcomes are available at launch.
+
+Operational deadline adjustment, 2026-11-27 08:50 EST:210/228 attempts complete,
+zero infrastructure errors,$16.7694 completed-attempt API spend. The last18
+attempts may exceed the initial five-hour wall-time estimate. Replace the original
+cleanup timers with approximately30minutes additional grace (worker/GPU stop
+around09:39EST, controller around09:54EST). This preserves the existing run,
+unchanged methods, $20 API dispatch stop, $40 total allocation, and immediate
+completion cleanup. It starts no additional experiment and reruns no task.
+GPU/worker and controller timers were armed before disabling the earlier timers.
