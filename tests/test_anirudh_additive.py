@@ -86,12 +86,32 @@ def test_context_only_enriches_existing_stall_call_and_preserves_trigger():
     assert control.takeover is treatment.takeover is None
 
 
-def test_context_ignores_missing_uncertain_met_or_different_checkpoints():
-    report={'status':'NOT_MET','expected':'Purple','evidence':'Indigo'}
-    for recent in ([None,report], [report,dict(report,status='UNCERTAIN')],
-                   [report,dict(report,status='MET')], [report,dict(report,expected='Saved')]):
+def test_context_includes_latest_valid_report_without_using_it_as_trigger():
+    for status in ('ON_TRACK','MET','NOT_MET','UNCERTAIN'):
         r,h,a,actor,c=build(AdditiveRouter,checks=True)
-        r.checkpoint_advice=True;r.checkpoint_reports=recent;r.events=[]
+        r.checkpoint_advice=True;r.events=[]
+        r.checkpoint_reports=[{'status':status,'expected':'Purple','evidence':'Indigo'}]
         r._opus('advice','system','original',png('a'))
-        assert a.asked==[('system','original')]
-        assert r.stats['checkpoint_advice']==0
+        assert status in a.asked[0][1]
+        assert r.stats['checkpoint_advice']==1
+        assert r.takeover is None
+
+
+def test_context_missing_latest_report_does_not_reuse_stale_evidence():
+    r,h,a,actor,c=build(AdditiveRouter,checks=True)
+    r.checkpoint_advice=True;r.events=[]
+    r.checkpoint_reports=[{'status':'NOT_MET','expected':'Purple','evidence':'Indigo'},None]
+    r._opus('advice','system','original',png('a'))
+    assert a.asked==[('system','original')]
+    assert r.stats['checkpoint_advice']==0
+
+
+def test_plan_cache_separates_repeat_seeds(tmp_path):
+    r,h,a,actor,c=build(AdditiveRouter,cache=tmp_path)
+    r.plan_seed=11
+    r.predict('Task',{'screenshot':png('a')})
+    b,bh,ba,bactor,bc=build(AdditiveRouter,checks=True,cache=tmp_path)
+    b.plan_seed=12
+    b.predict('Task',{'screenshot':png('a')})
+    assert len(ba.asked)==1 and not b.stats.get('shared_plan_reused')
+    assert len(list(tmp_path.glob('*.json')))==2

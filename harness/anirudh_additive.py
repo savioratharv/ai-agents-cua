@@ -54,6 +54,7 @@ class CheckedHolo(HoloAgent):
 
 class AdditiveRouter(Router):
     def __init__(self, *args, shared_plan_dir=None, checkpoint_advice=False, **kwargs):
+        self.plan_seed = kwargs.get("seed", 0)
         self.checkpoint_advice = checkpoint_advice
         self.plan_dir = Path(shared_plan_dir) if shared_plan_dir else None
         super().__init__(*args, **kwargs)
@@ -65,12 +66,12 @@ class AdditiveRouter(Router):
 
     def _opus(self, kind, system, text, png):
         if kind == 'advice' and self.checkpoint_advice:
-            recent = self.checkpoint_reports[-2:]
-            # Two consecutive reports allow a normal Holo correction in between.
-            if (len(recent) == 2 and all(r and r['status'] == 'NOT_MET' for r in recent)
-                    and recent[0]['expected'].strip().casefold() == recent[1]['expected'].strip().casefold()):
+            # Share the latest observation only, regardless of Holo's confidence.
+            # The upstream detector independently decides whether advice is needed.
+            recent = self.checkpoint_reports[-1:]
+            if recent and recent[0]:
                 evidence = [{k: r[k][:500] for k in ('status', 'expected', 'evidence')} for r in recent]
-                text += ('\n\nHolo reported this mismatch on its previous two observations '
+                text += ('\n\nHolo reported this checkpoint on its previous observation '
                          '(before their actions). These are unverified model reports; '
                          'the latest action may have corrected it. Compare with the current '
                          'screenshot rather than assuming it still holds:\n' + json.dumps(evidence))
@@ -78,7 +79,7 @@ class AdditiveRouter(Router):
                 self.events.append({'checkpoint_advice_context': evidence})
         if kind != 'plan' or self.plan_dir is None:
             return super()._opus(kind, system, text, png)
-        key = hashlib.sha256((system+'\n'+text).encode()).hexdigest()
+        key = hashlib.sha256((str(self.plan_seed)+'\n'+system+'\n'+text).encode()).hexdigest()
         path = self.plan_dir / (key+'.json')
         with _LOCK:
             if path.exists():
