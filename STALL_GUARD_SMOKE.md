@@ -1,18 +1,17 @@
-# Stall detection comparison
+# Stall detection comparison — six new attempts
 
-User requested fixing false stalls before comparing with the best method.
-Run `stall-guard6-v1`: same six tasks in `tasks/vote_paired6.json`, three arms,
-18attempts, repeat1, seedg4, queue-seed261127, max60steps, five-way voting.
+User narrowed the launch to six new attempts; do not rerun baselines.
+Run `stall-guard6-v1`, only `vote_recovery_guard`, six tasks from
+`tasks/vote_paired6.json`, repeat1, seedg4, max60steps, five-way voting.
+Copy and validate all six saved full plans from `demand-recovery6-v1/recovery_plans`
+into this run before launch. No new planning calls. Attribute the original
+$0.09967 planning cost to the standalone result, separate from physical spend.
+Reuse `demand-recovery6-v1` no-cache recovery as the identical-plan comparator.
+Reuse earlier voting control as historical context only: its initial plans differ.
 
-- `vote_stall_control`: original voting baseline stall triggers and original
-  short advice, unchanged planning and voting. Shared-plan adaptation only.
-- `vote_recovery`: prior on-demand recovery with its original detector.
-- `vote_recovery_guard`: same on-demand recovery, corrected stall detector.
-
-All three share the same full fresh initial Opus plan per task. Attribute its
-cost once to each standalone method; physical spend counts generation once.
-No caching arm: the previous smoke showed a write but no read benefit.
-No speculative branches, takeover, checkpoint schema or extra model calls.
+Estimate $2–4 additional total; API threshold$1plus in-flight margin. Six t3.medium
+slots, one L40S(maxseq8), one existing controller. Independent35minute GPU/worker
+and45minute controller deadlines plus normal-completion cleanup. No larger run.
 
 Corrected detector compares480x270grayscale images in24x27pixel tiles, using
 intensity difference>16 and at least1%changed pixels in any tile as progress.
@@ -38,16 +37,12 @@ locally verified hybrid full-pass count91/114but substantially higher API cost.
 This smoke compares the exact voting policy and the current cheap candidate,
 not an assertion that six tasks establish a new overall best.
 
-Estimated additional total$4–7. API stop threshold$1.50plus in-flight margin.
-One existing controller, six concurrent t3.medium workers, one L40S(maxseq8).
-45minute GPU/worker deadline,55minute controller deadline; completion watcher
-and compact evidence sync. Early stop on two agent/eval errors. Record success,
-API/success, advice calls, false and missed stalls, and GPU/AWS separately.
-No larger run is authorized by this protocol.
 
-Current status: implementation committed;189offline tests passed,2known local
-OSWorld integration prerequisites excluded. Paid comparison NOT launched:
-Chrome switched away from AWS and then computer-control state retrieval timed
-out. Existing controller/GPU were not restarted. Remote screenshot replay also
-awaits controller access. Resume this exact protocol, not another variant, when
-AWS browser control is available.
+Launched2026-11-27 17:36:34EST (22:36:34UTC): exactly6attempts on6slots,
+only vote_recovery_guard. All six saved plans validated against task instructions
+and copied before launch. Remote12focused tests passed. Offline screenshot replay
+of all12prior trajectories had no missing images, suppressed both old VLC advice
+signals, and produced no new signals. This is replay evidence, not a live rescue
+or success guarantee. No project workers were active before launch. Watcher,
+35minute cleanup deadline and45minute controller stop verified active; compact
+sync, utilization sampling and completion follow-up started.
