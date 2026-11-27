@@ -1,0 +1,22 @@
+{
+  "router": {
+    "commit": "33fad6e86d7569471e393a00fbfb9dffb1d60b41",
+    "source_sha256": "9142ef6b8b333b93fbe4ed58902c7e4cbdc52a1b211c26f819eef92b0ad8efe6",
+    "adaptation": "Only internal imports namespaced; shared harness.llm unchanged from upstream."
+  },
+  "opus_agent": {
+    "commit": "33fad6e86d7569471e393a00fbfb9dffb1d60b41",
+    "source_sha256": "0a1cb221c73474034f4d3161da60c044274832893639003b767da108760dffcf",
+    "adaptation": "Only internal imports namespaced; shared harness.llm unchanged from upstream."
+  },
+  "decider": {
+    "commit": "33fad6e86d7569471e393a00fbfb9dffb1d60b41",
+    "source_sha256": "af0b2cfce6f05df75f80b03f795286bcff77eb8afbb76764ab673aa672301534",
+    "adaptation": "Only internal imports namespaced; shared harness.llm unchanged from upstream."
+  },
+  "holo_agent": {
+    "commit": "33fad6e86d7569471e393a00fbfb9dffb1d60b41",
+    "source_sha256": "c269c0ad7fad884accd376e2ca6efa878013f81af732f7456716111716848a4d",
+    "adaptation": "None; upstream Holo source exact."
+  }
+}

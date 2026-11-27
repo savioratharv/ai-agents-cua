@@ -148,6 +148,16 @@ class Runner:
 
     def make_agent(self, calls: CallLog, seed: int, arm: str = ""):
         kind = self.args.agent
+        if kind == "router" and arm.startswith("anirudh_"):
+            from harness.anirudh_additive import CheckedHolo, AdditiveRouter, Advisor, opus
+            holo = CheckedHolo(make_client(self.args.base_url), calls, model=self.args.model or "holo",
+                               checks=arm != "anirudh_control")
+            holo.seed = seed
+            advisor = Advisor(opus.make_client(), calls, effort=self.args.effort or "medium")
+            make_opus = lambda n: opus.OpusAgent(opus.make_client(), calls, effort=self.args.effort, max_steps=n)
+            return AdditiveRouter(holo, advisor, "plan_stall_check", seed=seed,
+                                  max_steps=self.args.max_steps, make_opus=make_opus,
+                                  shared_plan_dir=str(self.out / "anirudh_plans") if self.args.shared_checkpoint_plan else None)
         if kind == "router":
             from harness.holo_agent import HoloAgent
             from harness.opus_agent import make_client as make_opus_client
