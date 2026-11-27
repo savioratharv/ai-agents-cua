@@ -148,6 +148,13 @@ class Runner:
 
     def make_agent(self, calls: CallLog, seed: int, arm: str = ""):
         kind = self.args.agent
+        if kind == "router" and arm in ("vote_control", "vote_contingency"):
+            from harness.contingency_plan import HoloAgent, Advisor, ContingencyRouter, opus
+            holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo", vote=5)
+            holo.seed = seed
+            advisor = Advisor(opus.make_client(), calls, effort=self.args.effort or "medium")
+            return ContingencyRouter(holo, advisor, "plan_stall_vote", seed=seed,
+                                     max_steps=self.args.max_steps, recovery=arm == "vote_contingency")
         if kind == "router" and arm.startswith("anirudh_"):
             from harness.anirudh_additive import CheckedHolo, AdditiveRouter, Advisor, opus
             holo = CheckedHolo(make_client(self.args.base_url), calls, model=self.args.model or "holo",

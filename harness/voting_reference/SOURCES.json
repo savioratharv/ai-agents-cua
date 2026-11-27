@@ -1,0 +1,22 @@
+{
+  "router": {
+    "commit": "109d7475d5f18a4d89b4436ac99b2ef4bf5970e0",
+    "source_sha256": "80eee44fa5ff536fc19b27b57f9c59c4fccf72b1f683ad0c2710023d5c73649a"
+  },
+  "holo_agent": {
+    "commit": "109d7475d5f18a4d89b4436ac99b2ef4bf5970e0",
+    "source_sha256": "39dad67f43d5acf089dbe666a389253d2b15240e22bd848943ea4660af873111"
+  },
+  "opus_agent": {
+    "commit": "109d7475d5f18a4d89b4436ac99b2ef4bf5970e0",
+    "source_sha256": "0a1cb221c73474034f4d3161da60c044274832893639003b767da108760dffcf"
+  },
+  "decider": {
+    "commit": "109d7475d5f18a4d89b4436ac99b2ef4bf5970e0",
+    "source_sha256": "af0b2cfce6f05df75f80b03f795286bcff77eb8afbb76764ab673aa672301534"
+  },
+  "vote": {
+    "commit": "109d7475d5f18a4d89b4436ac99b2ef4bf5970e0",
+    "source_sha256": "1582bf88af9a75968f52e3e38193ad96acfae9b0fd73774d0ed496d6e2aea2ac"
+  }
+}
