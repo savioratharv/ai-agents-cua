@@ -54,3 +54,13 @@ AWS_INSTANCE_TYPE=t3.medium DEFAULT_TTL_MINUTES=45 python -m harness.runner \
  --budget-usd 20 --ondemand 8 --spot 0 --stagger 3 \
  --max-consecutive-voids 2 --stop-grace 30
 ```
+
+Launch verified 2026-11-27 04:09:59 EST (09:09:59 UTC), execution code693eb9d:
+228 queued on8slots. Completion watcher,300-minute cleanup and315-minute
+controller shutdown all active. Validation:176 selected tests passed before
+adding the repeat-separation test; all9 focused tests and18 remote focused/
+cleanup tests passed afterward. Offline real-trajectory replay enriched5of8
+existing advice events;3missing latest reports correctly omitted evidence.
+A read-only controller-side sampler records GPU activity/memory/power each minute
+while the runner is alive. Startup/pending samples are recorded separately.
+No full-run outcomes are available at launch.
