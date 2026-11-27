@@ -41,3 +41,39 @@ def test_adaptive_live_path_keeps_only_selected_sample():
     result,actions=h.predict('Task',{'screenshot':png('a')})
     assert json.loads(result)['vote']['n']==3
     assert len(actions)==1 and len(h.messages[-1]['tool_calls'])==1
+
+
+def test_five_samples_requested_and_only_winner_executed_and_remembered():
+    response = _resp(tool_calls=[])
+    response.choices = [_resp(tool_calls=[_call(i, 'type', text=text, press_enter=False,
+                        progress=dict(status='ON_TRACK', checkpoint='stage', evidence='visible'))]).choices[0]
+                        for i, text in enumerate(['wrong-zero', 'winner', 'winner', 'winner', 'wrong-four'])]
+    client = FakeClient([response])
+    h = HoloAgent(client, CallLog(), vote=5)
+    h.seed = 42
+    h.check_progress = True
+    result, actions = h.predict('Task', {'screenshot': png('a')})
+    request = client.requests[0]
+    assert request['n'] == 5 and request['temperature'] == 0.8
+    assert request['seed'] == 42001 and request['tool_choice'] == 'required'
+    assert json.loads(result)['vote'] == dict(pick=1, group=3, n=5)
+    assert len(actions) == 1 and "write('winner'" in actions[0]
+    assistant = h.messages[-1]
+    assert len(assistant['tool_calls']) == 1
+    assert json.loads(assistant['tool_calls'][0]['function']['arguments'])['text'] == 'winner'
+    assert len(h.pending_tool_results) == 1
+    h.observe('Task', {'screenshot': png('b')})
+    history = json.dumps(h.messages)
+    assert 'wrong-zero' not in history and 'wrong-four' not in history
+
+
+def test_router_reset_keeps_voting_enabled_and_progress_schema():
+    from harness.simple_probe import SimpleProbe
+    from test_offline import FakeAdvisor
+    client = FakeClient([])
+    h = HoloAgent(client, CallLog())
+    h.vote = 5  # runner sets this before constructing the router
+    router = SimpleProbe(h, FakeAdvisor([]), max_steps=60)
+    router.reset()
+    assert h.vote == 5 and h.check_progress
+    assert h.candidate_policy is None  # adaptive/diverse code must not run here
