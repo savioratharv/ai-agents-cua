@@ -44,3 +44,10 @@ One existing controller, six concurrent t3.medium workers, one L40S(maxseq8).
 and compact evidence sync. Early stop on two agent/eval errors. Record success,
 API/success, advice calls, false and missed stalls, and GPU/AWS separately.
 No larger run is authorized by this protocol.
+
+Current status: implementation committed;189offline tests passed,2known local
+OSWorld integration prerequisites excluded. Paid comparison NOT launched:
+Chrome switched away from AWS and then computer-control state retrieval timed
+out. Existing controller/GPU were not restarted. Remote screenshot replay also
+awaits controller access. Resume this exact protocol, not another variant, when
+AWS browser control is available.
