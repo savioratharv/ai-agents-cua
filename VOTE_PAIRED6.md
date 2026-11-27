@@ -55,3 +55,19 @@ remote tests passed. No active project workers or Holo deployment before startup
 Controller reused after console-confirmed Stopped. Completion watcher active;
 independent cleanup at05:38:37UTC and controller backstop05:48:25UTC verified.
 Results pending; no accuracy/cost conclusion yet.
+
+## Completed result
+
+All12 attempts completed.
+
+| Method | Full passes | Comparable API cost | API/success |
+|---|---:|---:|---:|
+| simple_probe | 3/6 | $0.70154 | $0.23385 |
+| simple_probe_vote | 2/6 | $0.46596 | $0.23298 |
+
+Comparable cost charges each method its complete shared plan once. Actual total
+experiment API spending was $0.93058. GPU/AWS separate.
+This six-pair pilot does not establish that voting generally hurts. No new run
+started. Cleanup watcher finished, worker cleanup reported no remaining instances,
+and Modal independently verified stopped with0tasks. Controller SSH unavailable
+after automatic shutdown window; EC2 state not independently refreshed yet.
