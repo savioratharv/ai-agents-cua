@@ -5,6 +5,28 @@ method ran the same57 G4 development tasks with repeats1and2, seedg4,60steps
 and native late-takeover allowance. Zero infrastructure/evaluator errors,
 voids, gave-ups or missing outcomes. Baselines were reused, never rerun.
 
+## Summary on 57 development tasks
+
+| Method | Success¹ | All-in per attempt² | Per success¹ ² | Minutes per attempt |
+|---|---:|---:|---:|---:|
+| Holo alone | 36.8% | ~$0.03 | ~$0.09 | 7.0 |
+| Holo + Opus plan + stall advice | 77.5% | ~$0.07 | ~$0.09 | 7.7 |
+| Holo + Opus plan + stall advice + check every claim | 82.0% | ~$0.12 | ~$0.15 | 8.2 |
+| Holo + Opus plan + stall advice + escalate when stuck | 79.7% | ~$0.09 | ~$0.12 | 8.2 |
+| Holo (voting) + Opus plan + stall advice³ | 83.9% | ~$0.09 | ~$0.10 | 8.7 |
+| **Holo + Opus plan + stall advice + check every claim + assistive checkpoints** | **83.7%** | **~$0.15–0.16** | **~$0.18–0.19** | **10.7** |
+| Holo + Opus plan + stall advice + check every claim + checkpoints + evidence in stall advice | 79.3% | ~$0.14–0.16 | ~$0.18–0.20 | 9.9 |
+| Kimi alone³ | 73.7% | ~$0.32 | ~$0.43 | 5.4 |
+| Opus alone | 96.2% | ~$0.17 | ~$0.17 | 3.7 |
+
+¹ **Success means mean benchmark score, including partial credit**, matching the reference table. It is not the fraction of fully passed attempts. “Per success” here is all-in cost per attempt divided by mean score. The API-only table below uses full passes instead.
+
+² All-in includes API, GPU and AWS. Historical rows retain their reported estimates and differing serving configurations/step budgets. For the two checkpoint rows, add half of the combined $13–16 estimated compute cost to each arm's fully attributed API cost, then divide by 114 attempts. This equal compute allocation is an approximation, not per-arm metered billing. Minutes are mean logged `total_s / 60`, not whole-run wall time. API-only results remain the appropriate comparison when Holo runs locally.
+
+³ Voting and Kimi figures are transcribed from the supplied reference screenshot; their underlying run artifacts were not independently verified here. Do not infer a statistically significant ranking from these point estimates.
+
+## API-only comparison (full passes)
+
 | Method | Passed | API cost | API cost/success |
 |---|---:|---:|---:|
 | Opus plan + stall advice | 85/114 | $3.98012 | $0.04682 |
