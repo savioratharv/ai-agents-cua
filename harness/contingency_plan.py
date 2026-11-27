@@ -3,6 +3,9 @@ from harness import opus_agent as shared_spend
 from harness.voting_reference import opus_agent as opus
 opus.SPEND = shared_spend.SPEND
 opus._spend_lock = shared_spend._spend_lock
+from harness.voting_reference import router as reference_router
+reference_router.SPEND = shared_spend.SPEND
+reference_router._spend_lock = shared_spend._spend_lock
 from harness.voting_reference.router import Router, Advisor
 from harness.voting_reference.holo_agent import HoloAgent
 

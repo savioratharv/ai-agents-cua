@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from harness.contingency_plan import Router, Advisor
 from harness.router import _PLAN_LOCK
 from harness.voting_reference.router import CONTEXT
+from harness.stall_evidence import StallEvidence
 
 RECOVERY_SYSTEM = CONTEXT + '''
 You are called only after an observed non-progress signal. Keep the original plan.
@@ -21,7 +22,8 @@ If impossible, explain why and tell Holo to call infeasible. No alternative full
 
 
 class RecoveryRouter(Router):
-    def __init__(self, *args, cache_recovery=False, shared_plan_dir=None, **kwargs):
+    def __init__(self, *args, cache_recovery=False, shared_plan_dir=None, stall_mode="original", **kwargs):
+        self.stall_mode = stall_mode
         self.cache_recovery = cache_recovery
         self.shared_plan_dir = Path(shared_plan_dir) if shared_plan_dir else None
         self.plan_seed = kwargs.get('seed', 0)
@@ -29,11 +31,18 @@ class RecoveryRouter(Router):
 
     def reset(self, *args, **kwargs):
         super().reset(*args, **kwargs)
+        self.stall_evidence = StallEvidence()
         self.recovery_history = []
         self.recovery_history_cursor = 0
         self.stats['cache_recovery'] = self.cache_recovery
 
     def _stall_signal(self, png):
+        if self.stall_mode == "guarded":
+            why = self.stall_evidence.observe(png, self.history)
+            self.stats['local_quiet_observations'] = self.stall_evidence.quiet
+            return why
+        if self.stall_mode == "baseline":
+            return Router._stall_signal(self, png)
         why = super()._stall_signal(png)
         # A step counter alone is not evidence of being stuck.
         if why and why.startswith('it has used '):
@@ -62,7 +71,7 @@ class RecoveryRouter(Router):
                 path.write_text(json.dumps({'task': text, 'plan': plan, 'usd': cost}))
                 self.stats['shared_plan_usd'] = cost
                 return plan
-        if kind != 'advice':
+        if kind != 'advice' or self.stall_mode == 'baseline':
             return super()._opus(kind, system, text, png)
         prefix = self.task_text + '\n\nOriginal plan (unchanged):\n' + self.plan
         delta = self.history[self.recovery_history_cursor:]
