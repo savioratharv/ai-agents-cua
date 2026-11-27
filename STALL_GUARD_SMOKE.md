@@ -46,3 +46,7 @@ signals, and produced no new signals. This is replay evidence, not a live rescue
 or success guarantee. No project workers were active before launch. Watcher,
 35minute cleanup deadline and45minute controller stop verified active; compact
 sync, utilization sampling and completion follow-up started.
+
+Completed: [six-task results](STALL_GUARD_RESULTS.md).6/6, no new API calls;
+standalone API$0.09967including saved plans. API cheaper, VLC slower(42steps).
+GPU stopped; workers terminated per runner logs; controller verification pending.

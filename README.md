@@ -62,6 +62,15 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 
 ## Results
 
+### Corrected stall detector smoke (2026-11-27)
+
+[Six-task comparison](STALL_GUARD_RESULTS.md):6/6 with no new paid calls;
+$0.09967standalone API including reused plans ($0.01661/success), versus
+$0.11577for the previous detector on the same plans. VLC grew from19to42steps,
+revealing missed unproductive navigation. API savings do not establish a speed
+or general accuracy improvement. GPU stopped; worker termination logged;
+independent controller verification pending. No baseline reruns or expansion.
+
 ### On-demand recovery smoke (2026-11-27)
 
 [Results and cost accounting](DEMAND_RECOVERY_RESULTS.md): both on-demand
