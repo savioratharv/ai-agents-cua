@@ -54,3 +54,11 @@ python -m harness.runner --agent router --arms anirudh_control anirudh_checkpoin
  --shared-checkpoint-plan --seed-key g4 --repeats 1 --max-steps 60 \
  --ondemand 6 --spot 0 --budget-usd 2 --max-consecutive-voids 2 --stop-grace 20
 ```
+
+## Launch status
+
+Started 2026-11-27 07:41 UTC from code commit 54a328f. Runner confirmed
+12 attempts on 6 slots. Controller-side completion watcher, 35-minute
+GPU/worker deadline and 45-minute controller shutdown were verified active.
+Local validation: 173 passed, 2 existing integration tests deselected; remote
+source-parity and GPU-cleanup validation: 14 passed. Results pending.
