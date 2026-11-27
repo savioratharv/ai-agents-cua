@@ -46,3 +46,9 @@ stable cache prefix/current screenshot, task reset and shared-plan accounting.
 Broader local suite:184passed,2failed because local OSWorld task-config source
 files are absent (the same pre-existing integration prerequisites). Run focused
 and available full tests on controller before GPU/worker launch.
+
+Launched 2026-11-27 16:27:36EST (21:27:36UTC), code22fede5. Runner confirmed
+12attempts on6slots. Remote checks:184passed,2pre-existing integration tests
+excluded. Independent deadline timers and completion watcher confirmed active;
+compact result sync and GPU utilization sampling started. Existing controller
+reused; no project workers were running before launch.
