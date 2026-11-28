@@ -1,0 +1,40 @@
+{
+  "tasks": [
+    {
+      "task": "efcf0d81-0835-4880-b2fd-d866e8bc2294",
+      "domain": "vlc",
+      "instruction": "Make this part of the video my computer's background picture"
+    },
+    {
+      "task": "6054afcb-5bab-4702-90a0-b259b5d3217c",
+      "domain": "libreoffice_calc",
+      "instruction": "Some data are missed by now and are filled by 'N/A' temporarily. Please hide them in the table for now. Do not delete any cells and filter is not needed."
+    },
+    {
+      "task": "986fc832-6af2-417c-8845-9272b3a1528b",
+      "domain": "libreoffice_impress",
+      "instruction": "Underline the body text of the slide only, without underlining the title or table. Then set the font color of all text on the slide, including the title, body text, and table text, to the \"Dark Red 2\" color from the LibreOffice color palette."
+    },
+    {
+      "task": "d68204bf-11c1-4b13-b48b-d303c73d4bf6",
+      "domain": "multi_apps",
+      "instruction": "Divide my image vertically into three equal sections with command line. Reorder the original sections from warmest to coolest from left to right, without changing the colors or applying any tint/filter, and save the result as \"rearranged.png\"."
+    },
+    {
+      "task": "04d9aeaf-7bed-4024-bedb-e10e6f00eb7f",
+      "domain": "libreoffice_calc",
+      "instruction": "In a new sheet (\"Sheet2\") with 4 headers \"Year\", \"CA changes\", \"FA changes\", and \"OA changes\", calculate the percentage annual changes compared to last year in 2015 to 2019 for the Current Assets, Fixed Assets, and Other Assets columns. "
+    },
+    {
+      "task": "d9b7c649-c975-4f53-88f5-940b29c47247",
+      "domain": "multi_apps",
+      "instruction": "Help me extract the latest 5 emails in daily folder from Thunderbird, from the earliest to the most recent by time, and creates a LibreOffice Calc Report \"report.xlsx\" in the desktop, storing the sender_name, sender_address, subject, CC, and number_of_attachments."
+    },
+    {
+      "task": "7a4e4bc8-922c-4c84-865c-25ba34136be1",
+      "domain": "libreoffice_calc",
+      "instruction": "Reorder the columns to be \"Date\", \"First Name\", \"Last Name\", \"Order ID\", \"Sales\". Finish the work and don't touch irrelevant regions, even if they are blank."
+    }
+  ],
+  "selection": "Five zero-score failures and two passing controls from stall-validation16-v1; diagnostic selection, not unbiased evaluation."
+}

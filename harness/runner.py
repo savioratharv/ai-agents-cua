@@ -148,15 +148,17 @@ class Runner:
 
     def make_agent(self, calls: CallLog, seed: int, arm: str = ""):
         kind = self.args.agent
-        if kind == "router" and arm in ("vote_recovery", "vote_recovery_cache", "vote_recovery_guard", "vote_stall_control"):
+        if kind == "router" and arm in ("vote_recovery", "vote_recovery_cache", "vote_recovery_guard", "vote_workflow_guard", "vote_stall_control"):
             from harness.contingency_plan import HoloAgent, Advisor, opus
             from harness.demand_recovery import RecoveryRouter
             holo = HoloAgent(make_client(self.args.base_url), calls, model=self.args.model or "holo", vote=5)
             holo.seed = seed
             advisor = Advisor(opus.make_client(), calls, effort=self.args.effort or "medium")
-            return RecoveryRouter(holo, advisor, "plan_stall_vote", seed=seed,
+            from harness.workflow_recovery import WorkflowRecoveryRouter
+            router_cls = WorkflowRecoveryRouter if arm == "vote_workflow_guard" else RecoveryRouter
+            return router_cls(holo, advisor, "plan_stall_vote", seed=seed,
                                   max_steps=self.args.max_steps, cache_recovery=arm.endswith("_cache"),
-                                  stall_mode={"vote_recovery_guard": "guarded", "vote_stall_control": "baseline"}.get(arm, "original"),
+                                  stall_mode={"vote_recovery_guard": "guarded", "vote_workflow_guard": "guarded", "vote_stall_control": "baseline"}.get(arm, "original"),
                                   shared_plan_dir=str(self.out / "recovery_plans"))
         if kind == "router" and arm in ("vote_control", "vote_contingency"):
             from harness.contingency_plan import HoloAgent, Advisor, ContingencyRouter, opus
