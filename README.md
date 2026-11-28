@@ -464,6 +464,31 @@ Arm `plan_stall_vote`: `plan_stall` with a voting Holo.
 - **Voting is the cheapest gain so far,** with no extra Opus. Over 114 paired attempts it is ahead in both repeats, though not significantly.
 - **It trades false finishes for running out of steps.** Pairing it with something that handles stuck attempts (`plan_stall_escalate`) is the natural next combination.
 
+### Comparison across branches: every approach with a full dev-set run (57 tasks × 2, 60 steps, seed key `g4`)
+
+Collected 2026-11-28 from the committed `summary.jsonl` of every branch. Runs of 6–42 attempts are left out as too noisy to rank. Paired = the same (task, repeat) as `g4-dev60`'s plan_stall.
+
+| Approach (branch, run) | Success (mean score) | Passes | vs plan_stall, paired (wins / losses) | Opus $ per attempt | All-in per attempt |
+|---|---|---|---|---|---|
+| Holo voting + plan + stall (`anirudh/holo-vote`, `g4-vote60`) | 83.9% | 92/114 | +6.4 (14 / 7) | $0.013 paid; ~$0.035 with a fresh plan | ~$0.09 |
+| Check every claim + Holo checkpoint reports (`siddharth/checkpoint-routing`, `checkpoint-dev60-v1`) | 83.7% | 91/114 | +6.2 (15 / 9) | $0.077 | ~$0.15–0.16 |
+| Plan + stall + check every claim (`done-gate-takeover`, `g4-dev60`) | 82.0% | 90/114 | +4.5 (11 / 6) | $0.087 | $0.12 |
+| Plan + stall + escalate when stuck (`anirudh/stall-handoff`, `g4-esc60`) | 79.7% | 88/114 | +2.2 (9 / 6) | $0.057 | ~$0.09 |
+| Checkpoints + evidence in stall advice (`siddharth/checkpoint-routing`, `checkpoint-dev60-v1`) | 79.3% | 86/114 | +1.8 (11 / 10) | $0.078 | ~$0.14–0.16 |
+| **Plan + stall advice, the baseline** (`done-gate-takeover`, `g4-dev60`) | 77.5% | 85/114 | — | $0.035 | $0.07 |
+| Holo probe (`siddharth/checkpoint-routing`, `probe-dev60-v1`) | 75.7% | 82/114 | −1.8 (12 / 15) | $0.053 | — |
+| Opus alone (G3, one run) | 96.2% | — | — | ~$0.16 | ~$0.17 |
+
+- **No difference here is statistically significant.** The top three are within about 2 points of each other, and identical arms move about ±5 points between runs.
+- **Plans aren't the same across rows:**
+  - the voting run used cached plans (its own same-plan control: 79.3%, so +4.6 points, p = 0.30);
+  - the checkpoint run shared fresh plans between its two arms;
+  - the rest drew a fresh plan per attempt.
+- **For a held-out run on a limited budget:**
+  - voting (best score, cheapest Opus) and check every claim (close behind, simpler than the checkpoint variant);
+  - plus the plan_stall baseline as the control.
+  - **Estimate for 100 G5 tasks × 1:** Opus about $3.50 + $8.70 + $3.50 ≈ $16, all-in about $28.
+
 ### Costs so far
 
 | Run(s) | Opus | GPU + AWS |
