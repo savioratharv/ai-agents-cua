@@ -88,8 +88,16 @@ AWS_INSTANCE_TYPE=t3.medium DEFAULT_TTL_MINUTES=45 python -m harness.runner \
  --max-consecutive-voids 2 --stop-grace 30
 ```
 
-Preflight status: 19 focused tests passed; complete local suite 200 passed,
-2 failed solely because local OSWorld task fixtures are absent. Run those
-integration checks on the controller, which holds the pinned OSWorld source,
-before launching paid model calls. No experiment launched at this document's
-initial publication.
+Preflight: 19 focused tests passed; complete local suite 200 passed, 2 failed
+solely because local OSWorld task fixtures are absent. The complete suite then
+passed **202/202 on the controller**, with OSWorld `5123bfd`. All 253 task files
+were verified present. No active project workers/GPU existed before launch.
+
+Launch verified **2026-11-28 20:24:06 UTC**, execution code **54d87b2**:
+759 attempts, 759 pending, exactly the three listed arms, repeat 1, seed `g4`,
+60 steps, API dispatch stop $60. Completion watcher, GPU sampler, 18-hour
+GPU/worker deadline, and 18h15m controller shutdown were all active. Controller
+is the existing `osworld-controller`; no duplicate controller was created.
+Initial status: waiting for the model server's cold start; no scores yet.
+Do not interpret queue creation as completed evaluation. Compact evidence is
+synced separately; controller-side shutdown does not depend on that connection.
