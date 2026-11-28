@@ -98,6 +98,8 @@ Launch verified **2026-11-28 20:24:06 UTC**, execution code **54d87b2**:
 60 steps, API dispatch stop $60. Completion watcher, GPU sampler, 18-hour
 GPU/worker deadline, and 18h15m controller shutdown were all active. Controller
 is the existing `osworld-controller`; no duplicate controller was created.
-Initial status: waiting for the model server's cold start; no scores yet.
-Do not interpret queue creation as completed evaluation. Compact evidence is
+Initial cold start completed in 115 seconds. All eight slots then produced
+action logs: four completion-takeover, three checkpoint, one voting attempt;
+the first voting cache was saved, with zero agent execution errors at that check.
+These are startup checks, not completed evaluation results. Compact evidence is
 synced separately; controller-side shutdown does not depend on that connection.
