@@ -15,6 +15,15 @@
 
 The setup table below describes the original experiments. The checkpoint smoke tests on this branch use t3.medium workers and a single Modal L40S; each result section records its own configuration. See [experiment notes](EXPERIMENTS_SIDDHARTH.md) for commands, safeguards, and interrupted-run accounting.
 
+## Workflow/completion diagnostic (2026-11-28)
+
+On seven failure-enriched tasks with identical saved plans, the added workflow
+and completion checks passed **3/7 versus 2/7**, with two wins and one regression.
+Standalone API **$0.23963 versus $0.19934**; API/success **$0.07988 versus $0.09967**.
+New physical API spend **$0.06325**. Do not scale yet: two capped workflows still
+missed escalation, and one Opus verification falsely accepted a failing result.
+[Full paired results and limitations](WORKFLOW_SMOKE7_RESULTS.md).
+
 ## Fixed stall-guard validation (2026-11-27)
 
 Full Opus plan + Holo voting + guarded on-demand advice passed **10/16 (62.5%)**,
