@@ -1,0 +1,95 @@
+# Frozen continuation of the three reported development methods
+
+Authorized 2026-11-28: one repeat per remaining task, estimated $90–120
+incremental total. Existing lifetime budgets still apply. No method tuning.
+Run name: `remaining253-devmethods-v1`.
+
+## Membership and reuse
+
+Pool 311 = 57 completed development tasks + 253 remaining evaluable tasks +
+one excluded broken evaluator (`30e3e107-1cfb-46ee-a755-2cd080d7ba6a`).
+`tasks/remaining253.json` contains IDs/domain/repeat only, no evaluator data.
+759 new task/method attempts. Reuse repeat 1 from the three original full dev
+runs in the 310-task comparison; report original repeat 2 separately. Preserve
+all failures. Infrastructure voids remain separately accounted, never silently
+discarded. Do not use pilot results to replace these frozen methods' outcomes.
+
+The held-out 100 tasks are included only for final evaluation. Freeze before
+launch; no inspection of their outcomes for tuning. Report that stratum separately
+from the development/mixed 310-task table.
+
+## Exact method provenance
+
+| Run arm | Display label | Original implementation and evidence |
+|---|---|---|
+| `dev_vote` | Holo voting + plan + stall advice | `g4-vote60:plan_stall_vote`, reference `109d7475`, unchanged in `f01f3f5` |
+| `anirudh_checkpoint` | Completion takeover + assistive checkpoints | `checkpoint-dev60-v1:anirudh_checkpoint`, execution `693eb9d`, reference `33fad6e` |
+| `dev_done` | Plan + stall advice + completion takeover | `g4-dev60:plan_stall_check`, reference `8a2baee` |
+
+Pinned modules have source SHA256 checks after undoing only import namespace
+rewrites. Shared `harness/llm.py` is unchanged from the original dev implementation.
+Only API spending counters are joined so the run-wide stop sees every method.
+Existing checkpoint code is unchanged. No recent stall/workflow variants,
+additional recovery branches, simplified plans, checkpoint advice context,
+new holds, new takeover triggers, or new handback logic.
+
+Settings: Holo-3.1-9B pinned revision, BF16, native tools, temperature 0.8,
+1024 thinking tokens / 1536 new tokens, first plus latest five screenshots.
+Voting uses one request with n=5 and the original vote selection/history.
+Seed key `g4`, repeat 1; 60 steps plus the original completion takeover's late
+allowance. Advisor effort medium; takeover effort remains model default, not
+an explicit medium override. Original full planning prompt and default check
+prompt; modifiers off. Reset wait 60s, action pause 5s, settle 20s.
+
+### Voting plan-cache preparation
+
+The dev voting method consumed repeat-1 plans from `g4-esc60`, extracted using
+its committed `tasks/make_plan_cache.py`: retain the first 1500 characters,
+and if that limit is reached, trim to the last complete line. Most plans were
+shorter. This is a historical cache artifact, not a newly shortened plan prompt.
+The 253 new tasks have no such prior trajectories. Generate their step-zero
+plans using the same planner, instruction and initial screenshot, persist the
+cache with exactly that extraction rule, then call the unchanged voting router's
+`use_plan`. No source episode is rerun just to obtain its initial plan. All new
+plan charges are counted in physical spending and attributed API cost.
+
+The checkpoint and completion methods keep their original fresh full-plan
+policies. Do not impose a shared voting cache on them. This continues three
+historical methods; it is not a comparison with identical sampled plans between
+all methods. Independently generated model responses cannot be bitwise repeated.
+
+## Operations and limits
+
+One existing controller, eight t3.medium worker slots, one L40S, max sequences 8.
+This retains our checkpoint run's infrastructure; upstream dev runs used other
+worker counts/H100. Agent settings are unchanged; hardware is recorded rather
+than falsely claimed identical. Sample actual GPU utilization each minute.
+
+API dispatch stop $60, with reserve for in-flight calls; absolute GPU/worker
+deadline 18 hours; controller deadline 18h15m. Stop sooner on completion or two
+agent/evaluator errors. Worker TTL45 minutes. Controller-side watchdog and
+deadline operate independently of the assistant/laptop. Never restart or create
+duplicate workers to chase benchmark failures. Budget stop may leave incomplete
+coverage; do not automatically expand spending.
+
+API estimate about $53, infrastructure estimate $35–65; these are estimates,
+not provider-enforced invoice caps. Report GPU and AWS separately. Voting API =
+logged advice/takeover cost plus `attributed_plan_usd`; physical plan preparation
+is `plan_preparation_usd`. Checkpoint standalone attribution retains its original
+shared-plan accounting. Avoid counting a reused plan twice in physical spend.
+
+Command (after tested preflight and shutdown protection):
+```
+AWS_INSTANCE_TYPE=t3.medium DEFAULT_TTL_MINUTES=45 python -m harness.runner \
+ --agent router --run remaining253-devmethods-v1 --tasks tasks/remaining253.json \
+ --arms dev_vote anirudh_checkpoint dev_done --shared-checkpoint-plan \
+ --seed-key g4 --queue-seed 261127 --repeats 1 --max-steps 60 \
+ --budget-usd 60 --ondemand 8 --spot 0 --stagger 3 \
+ --max-consecutive-voids 2 --stop-grace 30
+```
+
+Preflight status: 19 focused tests passed; complete local suite 200 passed,
+2 failed solely because local OSWorld task fixtures are absent. Run those
+integration checks on the controller, which holds the pinned OSWorld source,
+before launching paid model calls. No experiment launched at this document's
+initial publication.

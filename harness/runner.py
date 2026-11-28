@@ -148,6 +148,22 @@ class Runner:
 
     def make_agent(self, calls: CallLog, seed: int, arm: str = ""):
         kind = self.args.agent
+        if kind == "router" and arm in ("dev_vote", "dev_done"):
+            from harness import dev_continuation as frozen
+            voting = arm == "dev_vote"
+            opus = frozen.voting_opus if voting else frozen.done_opus
+            Holo = frozen.VotingHolo if voting else frozen.DoneHolo
+            holo = Holo(make_client(self.args.base_url), calls, model=self.args.model or "holo",
+                        **({'vote': 5} if voting else {}))
+            holo.seed = seed
+            Advisor = frozen.VotingAdvisor if voting else frozen.done_router.Advisor
+            advisor = Advisor(opus.make_client(), calls, effort=self.args.effort or "medium")
+            if voting:
+                return frozen.CachedVotingContinuation(holo, advisor, "plan_stall_vote", seed=seed,
+                    max_steps=self.args.max_steps, plan_dir=self.out / "voting_plans")
+            return frozen.done_router.Router(holo, advisor, "plan_stall_check", seed=seed,
+                max_steps=self.args.max_steps,
+                make_opus=lambda n: opus.OpusAgent(opus.make_client(), calls, effort=self.args.effort, max_steps=n))
         if kind == "router" and arm in ("vote_recovery", "vote_recovery_cache", "vote_recovery_guard", "vote_workflow_guard", "vote_stall_control"):
             from harness.contingency_plan import HoloAgent, Advisor, opus
             from harness.demand_recovery import RecoveryRouter
