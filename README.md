@@ -15,6 +15,14 @@
 
 The setup table below describes the original experiments. The checkpoint smoke tests on this branch use t3.medium workers and a single Modal L40S; each result section records its own configuration. See [experiment notes](EXPERIMENTS_SIDDHARTH.md) for commands, safeguards, and interrupted-run accounting.
 
+## Fixed stall-guard validation (2026-11-27)
+
+Full Opus plan + Holo voting + guarded on-demand advice passed **10/16 (62.5%)**,
+with mean partial-credit score **68.73%**, API **$0.41088**, and **$0.04109 per
+full success**. Sixteen plans and only one recovery call; all three capped
+failures received no advice. No execution errors. This is a standalone subset,
+not evidence of beating the larger voting method. [Results and failure analysis](STALL_VALIDATION16_RESULTS.md).
+
 ## Focus follow-up (2026-11-26)
 
 The four parallel focus-check attempts finished **3/4**, matching voting alone but
