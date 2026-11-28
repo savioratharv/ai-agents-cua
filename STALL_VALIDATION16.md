@@ -1,4 +1,4 @@
-# Fixed-method validation: awaiting baseline artifacts
+# Fixed-method validation: standalone 16-task test
 
 User authorized12–20different development tasks using existing voting results
 and the same plans, within the standing project budgets. No baseline reruns.
@@ -40,3 +40,28 @@ from16tasks remains limited and will be reported without superiority claims.
 No GPU, AWS controller, workers or API calls started for this validation.
 Launch estimate and independent cleanup deadlines will be recorded after the
 actual baseline settings and available budget evidence have been checked.
+
+
+## Authorized standalone launch (2026-11-27)
+
+The user explicitly authorized proceeding without the larger voting artifacts.
+The frozen 16 task IDs and candidate implementation remain unchanged. Run
+`stall-validation16-v1`: only `vote_recovery_guard`, repeat 1, seed g4,
+queue seed 261127, max 60 steps. Generate the normal full Opus plan once per task
+and preserve it for any later matched comparison. No baseline is rerun.
+The prerequisite above applies to a matched voting comparison, not this test.
+
+Eight t3.medium worker slots share one L40S with max sequences 8. Expected
+incremental cost approximately $3–6 including infrastructure; API stop threshold
+$2 plus possible in-flight calls, not a provider-enforced hard dollar cap.
+GPU/worker backstop 45 minutes and controller backstop 55 minutes; completion
+watcher stops resources earlier. Stop after two agent/evaluator errors. Report
+API separately from GPU/AWS, including all failed attempts. No superiority claim
+against the larger voting result without verified matching artifacts.
+
+Launch verified: November 27, 2026, 19:49:33 EST. Runner accepted exactly
+16 attempts on 8 slots. Eight focused offline tests passed on the controller.
+Completion watcher and both shutdown timers independently verified active.
+Compact evidence sync and a completion follow-up are running. Initial state:
+inference warm-up; no scored attempts yet. No duplicate project workers existed
+at preflight. Results will be added after completion; this is not a success claim.

@@ -1,7 +1,7 @@
 {
   "seed": 261127,
   "size": 16,
-  "status": "awaiting verification of existing voting baseline coverage and exact plan provenance",
+  "status": "authorized standalone fixed-method validation; larger voting baseline artifacts pending",
   "rule": "Seeded sample from G4 excluding vote_paired6, transition_guard_smoke4 and takeover_smoke; no outcome filtering; held-out set untouched.",
   "excluded_tasks": [
     "0326d92d-d218-48a8-9ca1-981cd6d064c7",
