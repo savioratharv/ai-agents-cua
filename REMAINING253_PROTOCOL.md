@@ -260,3 +260,39 @@ coverage permits the normal completion-triggered poweroff. The separate budget
 deadline still applies. Removed the watcher shell fallback that powered off on
 cleanup verification errors. Nine offline checks passed, including incomplete,
 corrupt, archived and complete evidence and both watcher shutdown paths.
+
+### Final completion and cleanup
+
+Completed **2026-11-29 11:51:24 UTC (06:51 AM EST)**. Session 3 completed
+349 attempts with zero voids, capacity waits, agent errors, evaluator errors or
+give-ups. All **759 unique new attempts** are recorded: 758 scored and one
+previously recorded evaluator error. Every one of the 410 pre-resume summary
+rows was compared against its final result file and is unchanged.
+
+Reusing the original dev repeat 1 yields 930 method/task attempts across 310
+distinct tasks. One recorded evaluator error leaves **309 shared scored tasks**
+for the main comparison and 99 for the held-out comparison. The separate known
+broken evaluator remains excluded from the 311-task pool. Failed outcomes were
+not rerun or replaced. See `REMAINING253_RESULTS.md`, its JSON companion and
+`results/full310-devmethods-v1/summary.jsonl`.
+
+Logged API calls, including archived interrupted evidence: **$51.00918**. The
+final runner counter was $52.75 including the conservative $30 prior reserve;
+it is not an extra bill. Final-session GPU-only estimate is $12.88, and the
+whole-continuation GPU-only estimate is roughly $27.30. CPU/RAM and AWS billing
+are separate and unreconciled. Both GPUs averaged about 90% in the final
+session's minute samples, including startup and tail.
+
+Modal app `cua-vllm-holo` was verified `stopped`, zero tasks, and no GPU
+containers; stop time **11:51:32 UTC**. A controller-side EC2 query at
+11:53 UTC verified zero pending/running/stopping workers tagged with this run.
+Final compact evidence and cleanup verification were fetched before shutdown.
+The controller accepted `shutdown -h now` and subsequently became unreachable.
+Its EC2 shutdown behavior was verified `stop`, retaining raw screenshots on
+EBS. Independent post-shutdown EC2 state verification is unavailable with local
+AWS permissions. No temporary AWS credentials were transferred. The temporary
+Mac idle-sleep inhibitor was removed. No experiment compute was restarted.
+
+The reporting and watcher checks passed (12 tests). Final report generation
+also asserts exact task membership, one repeat per method, no duplicates,
+complete dev reuse, and disjoint dev/remaining task sets. No method changed.

@@ -1,27 +1,55 @@
 {
-  "as_of_utc": "2026-11-29T10:23:08.000183+00:00",
+  "as_of_utc": "2026-11-29T11:55:33.317698+00:00",
   "run": "remaining253-devmethods-v1",
-  "state": "running",
+  "state": "completed",
   "expected_attempts": 759,
-  "recorded_attempts": 604,
-  "remaining_attempts": 155,
+  "recorded_attempts": 759,
+  "remaining_attempts": 0,
   "by_arm": {
-    "anirudh_checkpoint": 204,
-    "dev_vote": 196,
-    "dev_done": 204
+    "dev_vote": 253,
+    "anirudh_checkpoint": 253,
+    "dev_done": 253
   },
   "statuses": {
-    "done": 603,
+    "done": 758,
     "eval_error": 1
   },
-  "logged_api_usd_including_archived_calls": 41.77437,
+  "logged_api_usd_including_archived_calls": 51.00918,
   "cost_note": "Logged calls only, not provider billing; excludes GPU/AWS; cumulative dispatch reserve is tracked separately.",
   "session3_preserved": 410,
-  "session3_added": 194,
+  "session3_added": 349,
   "methods_changed": false,
   "gpu_replicas": 2,
   "gpu_type": "L40S",
   "worker_slots": 16,
   "controller_fix": "12 GiB persistent swap; incomplete run keeps controller available for recovery",
-  "compute_deadline_utc": "2026-11-29T13:33:26+00:00"
+  "compute_deadline_utc": "2026-11-29T13:33:26+00:00",
+  "session3_finished_utc": "2026-11-29T11:51:24+00:00",
+  "session3_runner_budget_counter_usd": 52.75,
+  "session3_prior_reserve_usd": 30,
+  "session3_errors": 0,
+  "session3_voids": 0,
+  "session3_gpu_stopped_utc": "2026-11-29T11:51:32+00:00",
+  "gpu_app_state": "stopped",
+  "gpu_container_count": 0,
+  "worker_cleanup": {
+    "checked_utc": "2026-11-29T11:53:00.472976+00:00",
+    "active_or_stopping_workers": []
+  },
+  "controller_shutdown_command_succeeded": true,
+  "controller_ssh_after_shutdown": "unreachable",
+  "controller_ec2_state_after_shutdown": "not independently verified: local AWS read permissions denied",
+  "session3_gpu_sample_means": [
+    {
+      "samples": 187,
+      "mean_percent": 90.3
+    },
+    {
+      "samples": 187,
+      "mean_percent": 90.42
+    }
+  ],
+  "session3_gpu_only_estimate_usd": 12.88,
+  "whole_run_gpu_only_approximate_usd": 27.3,
+  "infrastructure_cost_note": "GPU estimates use Modal L40S list rate; CPU/RAM and AWS billing remain separate and unreconciled."
 }

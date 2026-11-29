@@ -1,0 +1,191 @@
+{
+  "run": "remaining253-devmethods-v1",
+  "recorded_new": 759,
+  "combined_attempts": 930,
+  "distinct_tasks": 310,
+  "matched_scored_tasks": 309,
+  "labels": {
+    "dev_vote": "Voting + plan + stall advice",
+    "anirudh_checkpoint": "Completion takeover + assistive checkpoints",
+    "dev_done": "Plan + stall advice + completion takeover"
+  },
+  "excluded_broken_task": "30e3e107-1cfb-46ee-a755-2cd080d7ba6a",
+  "dev_source_sha256": {
+    "dev_vote": "ad69ad852ddfd20cc4dbb1cfdf4a04958f6e1cd6385da0bae751f3325bd1559a",
+    "anirudh_checkpoint": "aedca6f47acbd181af1d8ef5870d67bd77071caa37cc4c445a5eaf84a7d54310",
+    "dev_done": "297ab04601b219c03496d6cb15d4754fe58354ee44e1f4ffadddb8e1d64e3a45"
+  },
+  "dev_voting_source": "f01f3f5",
+  "reused_repeat": 1,
+  "second_dev_repeat_excluded": true,
+  "errors": [
+    {
+      "task": "b4f95342-463e-4179-8c3f-193cd7241fb2",
+      "method": "dev_done",
+      "status": "eval_error"
+    }
+  ],
+  "matched_full": {
+    "dev_vote": {
+      "attempts": 309,
+      "scored": 309,
+      "full_passes": 227,
+      "mean_score": 0.7647117698820975,
+      "api_usd": 8.37332,
+      "api_per_attempt": 0.027098124271844663,
+      "api_per_full_success": 0.03688687400881058
+    },
+    "anirudh_checkpoint": {
+      "attempts": 309,
+      "scored": 309,
+      "full_passes": 246,
+      "mean_score": 0.8274747653477602,
+      "api_usd": 26.59597,
+      "api_per_attempt": 0.0860711003236246,
+      "api_per_full_success": 0.10811369918699187
+    },
+    "dev_done": {
+      "attempts": 309,
+      "scored": 309,
+      "full_passes": 236,
+      "mean_score": 0.7992376160320629,
+      "api_usd": 26.42307,
+      "api_per_attempt": 0.08551155339805824,
+      "api_per_full_success": 0.11196216101694915
+    }
+  },
+  "new_attempts": {
+    "dev_vote": {
+      "attempts": 253,
+      "scored": 253,
+      "full_passes": 182,
+      "mean_score": 0.7490594760514413,
+      "api_usd": 7.59322,
+      "api_per_attempt": 0.030012711462450593,
+      "api_per_full_success": 0.04172096703296703
+    },
+    "anirudh_checkpoint": {
+      "attempts": 253,
+      "scored": 253,
+      "full_passes": 203,
+      "mean_score": 0.8334450799997264,
+      "api_usd": 21.77373,
+      "api_per_attempt": 0.08606217391304348,
+      "api_per_full_success": 0.10725975369458128
+    },
+    "dev_done": {
+      "attempts": 253,
+      "scored": 252,
+      "full_passes": 192,
+      "mean_score": 0.7975921854111087,
+      "api_usd": 21.17984,
+      "api_per_attempt": 0.08371478260869565,
+      "api_per_full_success": 0.11031166666666666
+    }
+  },
+  "heldout_matched": {
+    "dev_vote": {
+      "attempts": 99,
+      "scored": 99,
+      "full_passes": 69,
+      "mean_score": 0.7363735191429093,
+      "api_usd": 3.04592,
+      "api_per_attempt": 0.030766848484848484,
+      "api_per_full_success": 0.04414373913043478
+    },
+    "anirudh_checkpoint": {
+      "attempts": 99,
+      "scored": 99,
+      "full_passes": 79,
+      "mean_score": 0.8474391034020121,
+      "api_usd": 8.69997,
+      "api_per_attempt": 0.08787848484848486,
+      "api_per_full_success": 0.11012620253164558
+    },
+    "dev_done": {
+      "attempts": 99,
+      "scored": 99,
+      "full_passes": 72,
+      "mean_score": 0.7765560155916549,
+      "api_usd": 8.28137,
+      "api_per_attempt": 0.08365020202020203,
+      "api_per_full_success": 0.11501902777777778
+    }
+  },
+  "paired": {
+    "anirudh_checkpoint_vs_dev_vote": {
+      "wins": 26,
+      "losses": 7,
+      "exact_mcnemar_p": 0.0013187271542847157
+    },
+    "anirudh_checkpoint_vs_dev_done": {
+      "wins": 20,
+      "losses": 10,
+      "exact_mcnemar_p": 0.09873714670538902
+    }
+  },
+  "logged_api_usd_including_archived_calls": 51.00918,
+  "unreadable_call_records": [],
+  "cost_notes": [
+    "New-attempt API metrics include initial plan attribution, including reused checkpoint plans.",
+    "Old dev voting plans were reused without recorded creation cost: combined API metrics are lower bounds.",
+    "Use new_attempts for fresh-plan cost comparisons; GPU/AWS costs are separate.",
+    "Logged API total includes archived interrupted calls; it is not a reconciled provider invoice.",
+    "Accuracy uses the same scored tasks for all methods; evaluator errors are retained, not rerun or scored zero."
+  ],
+  "operations": {
+    "as_of_utc": "2026-11-29T11:55:33.317698+00:00",
+    "run": "remaining253-devmethods-v1",
+    "state": "completed",
+    "expected_attempts": 759,
+    "recorded_attempts": 759,
+    "remaining_attempts": 0,
+    "by_arm": {
+      "dev_vote": 253,
+      "anirudh_checkpoint": 253,
+      "dev_done": 253
+    },
+    "statuses": {
+      "done": 758,
+      "eval_error": 1
+    },
+    "logged_api_usd_including_archived_calls": 51.00918,
+    "cost_note": "Logged calls only, not provider billing; excludes GPU/AWS; cumulative dispatch reserve is tracked separately.",
+    "session3_preserved": 410,
+    "session3_added": 349,
+    "methods_changed": false,
+    "gpu_replicas": 2,
+    "gpu_type": "L40S",
+    "worker_slots": 16,
+    "controller_fix": "12 GiB persistent swap; incomplete run keeps controller available for recovery",
+    "compute_deadline_utc": "2026-11-29T13:33:26+00:00",
+    "session3_finished_utc": "2026-11-29T11:51:24+00:00",
+    "session3_runner_budget_counter_usd": 52.75,
+    "session3_prior_reserve_usd": 30,
+    "session3_errors": 0,
+    "session3_voids": 0,
+    "session3_gpu_stopped_utc": "2026-11-29T11:51:32+00:00",
+    "gpu_app_state": "stopped",
+    "gpu_container_count": 0,
+    "worker_cleanup": {
+      "checked_utc": "2026-11-29T11:53:00.472976+00:00",
+      "active_or_stopping_workers": []
+    },
+    "controller_shutdown_command_succeeded": true,
+    "controller_ssh_after_shutdown": "unreachable",
+    "controller_ec2_state_after_shutdown": "not independently verified: local AWS read permissions denied",
+    "session3_gpu_sample_means": [
+      {
+        "samples": 187,
+        "mean_percent": 90.3
+      },
+      {
+        "samples": 187,
+        "mean_percent": 90.42
+      }
+    ],
+    "session3_gpu_only_estimate_usd": 12.88,
+    "whole_run_gpu_only_approximate_usd": 27.3,
+    "infrastructure_cost_note": "GPU estimates use Modal L40S list rate; CPU/RAM and AWS billing remain separate and unreconciled."
+  }
+}
