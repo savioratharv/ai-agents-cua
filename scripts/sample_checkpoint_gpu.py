@@ -16,11 +16,18 @@ while subprocess.run(['tmux','has-session','-t',run],capture_output=True).return
         r=subprocess.run([modal,'container','list','--json'],capture_output=True,text=True,timeout=20,check=True)
         candidates=[x for x in json.loads(r.stdout) if x.get('app_name')=='cua-vllm-holo']
         row['containers']=len(candidates)
-        if len(candidates)==1 and candidates[0].get('start_time')!='Pending':
-            r=subprocess.run([modal,'container','exec','--no-pty',candidates[0]['container_id'],'--',
+        devices=[]
+        for container in candidates:
+            if container.get('start_time')=='Pending':
+                continue
+            r=subprocess.run([modal,'container','exec','--no-pty',container['container_id'],'--',
                 'nvidia-smi','--query-gpu=utilization.gpu,memory.used,memory.total,power.draw',
                 '--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=25)
-            row.update(returncode=r.returncode,sample=r.stdout.strip()[:500])
+            devices.append({'container_id':container['container_id'],
+                            'returncode':r.returncode,'sample':r.stdout.strip()[:500]})
+        row['devices']=devices
+        if len(devices)==1:
+            row.update(returncode=devices[0]['returncode'],sample=devices[0]['sample'])
     except (subprocess.SubprocessError,ValueError,OSError) as e:
         row['error']=type(e).__name__
     with out.open('a') as f: f.write(json.dumps(row)+'\n')

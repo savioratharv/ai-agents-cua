@@ -7,8 +7,9 @@
 Same output limits for both models: thinking on, the reasoning parser splits it out, and requests set
 thinking_token_budget=1024 and max_tokens=1536 (harness/llm.py). vLLM forces </think> when the budget runs out.
 
-One container only (max_containers=1): every VM's requests batch on the same GPU. It scales to zero
-after 5 idle minutes. Weights and vLLM's compile cache live on Modal Volumes, so restarts skip both.
+One container by default; CUA_REPLICAS=2 pins two identical replicas for a guarded
+parallel run. Two-replica deployments require the controller shutdown watchdog.
+Weights and vLLM's compile cache live on Modal Volumes, so restarts skip both.
 """
 
 import json
@@ -35,6 +36,9 @@ MODELS = {
 CFG = MODELS[MODEL]
 VLLM_VERSION = "0.33.0"
 PORT = 8000
+REPLICAS = int(os.environ.get("CUA_REPLICAS", "1"))
+if REPLICAS not in (1, 2):
+    raise ValueError("CUA_REPLICAS must be 1 or 2")
 
 # vLLM's official image: it includes the CUDA toolkit (nvcc), which vLLM needs to JIT-compile kernels at startup.
 image = (
@@ -52,12 +56,12 @@ app = modal.App(f"cua-vllm-{MODEL}")
     gpu=os.environ.get("CUA_GPU", "H100"),
     secrets=[modal.Secret.from_name("vllm-api-key")],
     volumes={"/root/.cache/huggingface": hf_cache, "/root/.cache/vllm": vllm_cache},
-    min_containers=0,
-    max_containers=1,
+    min_containers=2 if REPLICAS == 2 else 0,
+    max_containers=REPLICAS,
     scaledown_window=5 * 60,
     timeout=24 * 60 * 60,
 )
-@modal.concurrent(max_inputs=256)
+@modal.concurrent(max_inputs=8 if REPLICAS == 2 else 256)
 @modal.web_server(port=PORT, startup_timeout=30 * 60)
 def serve():
     cmd = [

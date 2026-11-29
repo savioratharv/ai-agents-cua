@@ -159,3 +159,41 @@ remain intact; 459 attempts are pending. Resume needs access to this exact model
 on the authorized endpoint. Two-GPU launch controls have not yet been deployed.
 The local `.env.bedrock` is mode 0600 and explicitly Git-ignored; it is never
 part of published artifacts.
+
+## CMU credential restored; two-GPU resume prepared
+
+The replacement CMU key passed a bounded live preflight through the original
+gateway. The response model was exactly `us.anthropic.claude-opus-5-5`; the
+request used the original `computer_20251124` tool and beta header. Direct
+Bedrock is no longer the selected transport. No model substitution is needed.
+
+Authorized resume infrastructure: `CUA_REPLICAS=2 CUA_GPU=L40S CUA_MAX_SEQS=8`.
+Both identical replicas belong to the existing `cua-vllm-holo` app, so stopping
+that app stops both. Each accepts at most eight concurrent requests. One runner
+uses 16 on-demand t3.medium worker slots, one central queue and one shared API
+counter. Existing result-file skipping excludes all 300 recorded attempts,
+including failed outcomes. No separate runners can duplicate the work or each
+spend the full allowance. The original vLLM launch body is bytecode-independent
+AST-hash checked; all agent methods, prompts and seeds remain unchanged.
+
+Two replicas are pinned warm and therefore require armed shutdown controls
+**before deployment**. The remaining deadline is **6 hours for both GPUs/workers**
+(12 aggregate GPU-hours), with controller shutdown 15 minutes later. This
+replaces the previously proposed 12-hour, single-GPU remaining window, rather
+than doubling that allowance. Sample both GPUs individually. Completion,
+permanent provider-budget failure, or existing error-stop rules end the run
+earlier. A hard deadline can leave unfinished work; do not silently extend it.
+
+Resume uses `--prior-api-usd 20.40 --budget-usd 60`, reserving a rounded amount
+for prior session spend and successful credential preflights. Remaining dispatch
+allowance is $39.60 plus the already reserved in-flight margin. GPU/AWS spending
+remains separate and within the previously authorized overall estimate; lifetime
+budgets are not reset by replacing the API key.
+
+45 focused offline checks passed: two-replica bounds, unchanged inference body,
+16-worker queue uniqueness/completed-work skipping, frozen sources, API budget
+carry-forward, archival preservation, and cleanup. No resumed compute launched
+at this update: the existing controller's saved address is unreachable and CLI
+EC2 access is denied. Await its current public IP and a restart of that same
+controller, then validate authoritative result files, archive the prior session,
+run remote preflight, arm the independent deadlines, and deploy/resume.
