@@ -1,0 +1,27 @@
+{
+  "as_of_utc": "2026-11-29T09:33:00.885068+00:00",
+  "run": "remaining253-devmethods-v1",
+  "state": "running",
+  "expected_attempts": 759,
+  "recorded_attempts": 512,
+  "remaining_attempts": 247,
+  "by_arm": {
+    "anirudh_checkpoint": 173,
+    "dev_vote": 165,
+    "dev_done": 174
+  },
+  "statuses": {
+    "done": 511,
+    "eval_error": 1
+  },
+  "logged_api_usd_including_archived_calls": 35.40045,
+  "cost_note": "Logged calls only, not provider billing; excludes GPU/AWS; cumulative dispatch reserve is tracked separately.",
+  "session3_preserved": 410,
+  "session3_added": 102,
+  "methods_changed": false,
+  "gpu_replicas": 2,
+  "gpu_type": "L40S",
+  "worker_slots": 16,
+  "controller_fix": "12 GiB persistent swap; incomplete run keeps controller available for recovery",
+  "compute_deadline_utc": "2026-11-29T13:33:26+00:00"
+}
