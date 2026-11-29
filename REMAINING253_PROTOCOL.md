@@ -197,3 +197,20 @@ at this update: the existing controller's saved address is unreachable and CLI
 EC2 access is denied. Await its current public IP and a restart of that same
 controller, then validate authoritative result files, archive the prior session,
 run remote preflight, arm the independent deadlines, and deploy/resume.
+
+### Session 2 launch verified
+
+Resumed **2026-11-29 05:21:33 UTC (12:21 AM EST)**, execution code `3650419`.
+The controller's authoritative evidence contained exactly 300 recorded results.
+Preparation archived interrupted attempts, prior run metadata/logs and stale
+environment-allocation cache without altering completed results or plan caches.
+All **211 offline tests passed on the controller**, and a live controller-side
+CMU preflight confirmed the exact model and original computer-use schema.
+
+Live manifest: 759 total attempts, **459 to do**, arms `dev_vote`,
+`anirudh_checkpoint`, `dev_done`, repeat 1, seed key `g4`, 60 steps, 16 worker
+slots, prior API allowance $20.40 included in the $60 cumulative dispatch stop.
+Two L40S containers were observed cold-starting under one deployment, visible
+to the controller's cleanup credentials. The completion watcher, both-GPU/worker
+deadline, controller shutdown deadline and per-GPU sampler were all active.
+Compact evidence syncing resumed. Startup verification is not a completed result.
