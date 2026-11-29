@@ -103,3 +103,45 @@ action logs: four completion-takeover, three checkpoint, one voting attempt;
 the first voting cache was saved, with zero agent execution errors at that check.
 These are startup checks, not completed evaluation results. Compact evidence is
 synced separately; controller-side shutdown does not depend on that connection.
+
+## Interrupted session and prepared resume
+
+Session 1 stopped 2026-11-29 01:52:32 UTC (November 28, 8:52 PM EST).
+**300 recorded attempts: 299 scored, one evaluator error.** Counts by method:
+voting 105, checkpoints 90, completion takeover 105. No agent execution errors.
+The run-wide log reports **$20.34 API spend**, including interrupted work;
+the completed-row subtotal alone is lower and must not be used as total spending.
+
+Root cause was the API gateway's `budget_exceeded` response: the account/member
+had reached its $100 cap. This is cumulative gateway usage, not this run's cost.
+The model-availability exceptions triggered the existing two-consecutive-void
+stop. The run log confirms worker cleanup. Modal subsequently verified stopped
+with zero containers; controller was unreachable and its state could not be
+independently queried with the configured CLI permissions.
+
+Resume remains blocked until authorized gateway quota/credentials are restored.
+Do not start GPU/workers against an exhausted account. Do not change the model,
+gateway protocol, frozen agent modules, prompts, seeds, step limits or methods.
+
+Resume operations prepared and tested:
+- Keep the same run directory, full manifest and arms; existing `result.json`
+  files are skipped, including failures and the evaluator-error result.
+- Local evidence contains 300 such files, leaving **459 unfinished attempts**.
+  Verify the controller's authoritative files again before dispatch.
+- Preserve interrupted trajectories and previous logs under `resume_archive`
+  using `scripts/prepare_run_resume.py`, only while runner/watchers are stopped.
+  Keep all saved plan caches. Rotating the old log prevents the watchdog from
+  interpreting its old `finished:` marker as completion of the resumed session.
+- Resume with `--prior-api-usd 20.35 --budget-usd 60`, rounding prior usage
+  upward. This leaves $39.65 to the cumulative dispatch threshold, not a new
+  $60 allowance. In-flight reserve and lifetime budgets remain applicable.
+- A provider `budget_exceeded` failure now stops dispatch on its first surfaced
+  occurrence instead of requeuing it as a transient model outage. The pinned
+  model clients and their original request/retry behavior are unchanged.
+- Re-arm completion cleanup and a **12-hour maximum remaining compute window**,
+  with controller shutdown 15 minutes later. Do not restart the original
+  18-hour allowance. Verify all protections before GPU deployment.
+
+Forty focused tests passed for frozen methods, resume preservation, cumulative
+budget accounting, permanent-budget failure handling and cleanup. Frozen method
+source hashes remain intact. No resume has launched at this update.

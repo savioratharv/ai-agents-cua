@@ -398,6 +398,11 @@ class Runner:
                     log.error("slot %d %s r%d %s: %s", slot, a.task[:8], a.repeat, status, str(error)[:300])
                     continue
                 capacity = is_capacity_error(error.error)
+                if error.stage == "model" and "budget_exceeded" in str(error.error).lower():
+                    # A provider spending cap is permanent until quota is restored.
+                    # Preserve the interrupted attempt, but don't requeue paid work.
+                    log.error("Provider API budget exhausted; stopping all dispatch")
+                    self.stop.set()
                 self.note_void(a, slot, market, error.stage, error.error, capacity)
                 log.warning("slot %d %s r%d %s (%s): %s", slot, a.task[:8], a.repeat,
                             "CAPACITY WAIT" if capacity else "VOID", market, str(error)[:200])
@@ -424,6 +429,13 @@ class Runner:
             self.envs.pop(slot, None)
 
     def run(self) -> None:
+        prior = getattr(self.args, "prior_api_usd", 0.0)
+        if not 0 <= prior < self.args.budget_usd:
+            raise ValueError("Prior API spend must be nonnegative and below the cumulative budget")
+        if self.args.agent in ("opus", "router"):
+            from harness.opus_agent import SPEND, _spend_lock
+            with _spend_lock:
+                SPEND["usd"] = max(SPEND["usd"], prior)
         self.out.mkdir(parents=True, exist_ok=True)
         attempts = load_attempts(Path(self.args.tasks), self.args.repeats, self.args.task_limit, self.args.only,
                                  self.args.arms)
@@ -506,6 +518,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--seed-key", help="seed Holo by this key instead of the run name (pairs arms across runs)")
     ap.add_argument("--effort", choices=["low", "medium", "high"], help="opus: output_config.effort (default: model default)")
     ap.add_argument("--budget-usd", type=float, default=100.0, help="opus: stop the run once spend passes this")
+    ap.add_argument("--prior-api-usd", type=float, default=0.0,
+                    help="API spend from earlier sessions of this run; included in --budget-usd")
     ap.add_argument("--run", required=True, help="run name; also tags the run's VMs")
     ap.add_argument("--tasks", default=str(ROOT / "tasks" / "g1.json"))
     ap.add_argument("--examples", default=str(ROOT / "OSWorld" / "evaluation_examples"))
