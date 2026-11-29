@@ -1,23 +1,23 @@
 {
-  "as_of_utc": "2026-11-29T09:33:00.885068+00:00",
+  "as_of_utc": "2026-11-29T10:23:08.000183+00:00",
   "run": "remaining253-devmethods-v1",
   "state": "running",
   "expected_attempts": 759,
-  "recorded_attempts": 512,
-  "remaining_attempts": 247,
+  "recorded_attempts": 604,
+  "remaining_attempts": 155,
   "by_arm": {
-    "anirudh_checkpoint": 173,
-    "dev_vote": 165,
-    "dev_done": 174
+    "anirudh_checkpoint": 204,
+    "dev_vote": 196,
+    "dev_done": 204
   },
   "statuses": {
-    "done": 511,
+    "done": 603,
     "eval_error": 1
   },
-  "logged_api_usd_including_archived_calls": 35.40045,
+  "logged_api_usd_including_archived_calls": 41.77437,
   "cost_note": "Logged calls only, not provider billing; excludes GPU/AWS; cumulative dispatch reserve is tracked separately.",
   "session3_preserved": 410,
-  "session3_added": 102,
+  "session3_added": 194,
   "methods_changed": false,
   "gpu_replicas": 2,
   "gpu_type": "L40S",
