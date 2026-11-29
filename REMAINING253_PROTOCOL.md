@@ -220,3 +220,35 @@ t3.medium workers, and fresh action logs from all three methods (five resumed
 attempts at that check). Zero new agent errors or runner errors. Completion
 watcher and both shutdown timers remained active. Startup GPU samples precede
 most inference work and are not evidence of sustained utilization.
+
+### Session 3: confirmed controller OOM and unchanged-method resume
+
+Previous-boot kernel journal identifies the interruption at **2026-11-29
+06:17:07 UTC**: the controller's Python runner was killed by the kernel OOM
+killer at approximately 3.55 GB anonymous resident memory. The t3.medium had
+4 GB RAM and no swap. The watcher subsequently terminated all 16 experiment
+workers and the GPU deployment; its fallback powered off the controller at
+06:22 UTC. This was not an expired experiment deadline or a model change.
+
+Infrastructure correction: added a dedicated **12 GiB swap file**, mode 0600,
+with an fstab entry so the protection survives controller restarts. No agent,
+prompt, plan, voting, checkpoint, inference or scoring code changed. Keep the
+same existing controller and 16 worker slots; do not create duplicate runners.
+All **33 targeted checks passed** on the controller, including frozen-source,
+factory, shared accounting, queue uniqueness, resume and cleanup tests.
+
+Resumed **2026-11-29 08:34:26 UTC (03:34 AM EST)** with **410 recorded results
+preserved and 349 remaining**. Interrupted session-2 attempts and prior metadata
+are archived under `resume_archive/session3`; completed failures are not rerun.
+Both identical L40S replicas use the existing deployment. The cumulative API
+counter starts at **$30**, conservatively reserving prior observed spend
+(at least $28.27), preflights and interrupted-call uncertainty, against the same
+$60 dispatch threshold. This is an accounting reserve, not a claim of a $30 bill.
+
+Remaining compute deadline is **5 hours**, not a fresh 6-hour allowance; controller
+shutdown follows 15 minutes later. The completion watcher and GPU sampler are
+active independently of the laptop. Compact evidence synchronization is running.
+On infrastructure failure, diagnose and repair without changing the frozen
+methods, preserve completed work and carry spending forward before resuming.
+Do not bypass quota, budget or access failures; stop idle compute if recovery
+cannot proceed. Report completion only after final coverage and cleanup checks.
