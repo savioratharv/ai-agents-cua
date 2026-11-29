@@ -252,3 +252,11 @@ On infrastructure failure, diagnose and repair without changing the frozen
 methods, preserve completed work and carry spending forward before resuming.
 Do not bypass quota, budget or access failures; stop idle compute if recovery
 cannot proceed. Report completion only after final coverage and cleanup checks.
+
+Recovery watcher update (same session, no runner restart):
+`--keep-controller-on-incomplete` stops GPUs/workers on an interrupted run but
+keeps the controller available for diagnosis and resume. Only full recorded
+coverage permits the normal completion-triggered poweroff. The separate budget
+deadline still applies. Removed the watcher shell fallback that powered off on
+cleanup verification errors. Nine offline checks passed, including incomplete,
+corrupt, archived and complete evidence and both watcher shutdown paths.

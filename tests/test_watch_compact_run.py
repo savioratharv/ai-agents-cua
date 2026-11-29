@@ -64,3 +64,25 @@ def test_controller_stays_available_when_cleanup_fails(monkeypatch):
     with pytest.raises(subprocess.CalledProcessError):
         runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/watch_pilot.py'))
     assert len(events) == 2  # independent backstop still applies; no early shutdown here
+
+
+@pytest.mark.parametrize('complete', [False, True])
+def test_recovery_mode_only_powers_off_after_full_coverage(monkeypatch, complete):
+    import os
+    import runpy
+    import subprocess
+    import time
+    import run_completion
+    events = []
+    monkeypatch.setattr(os, 'geteuid', lambda: 1000)
+    monkeypatch.setattr(sys, 'argv', ['watch_pilot.py', 'offline-nonexistent-run',
+        '--shutdown-delay', '180', '--keep-controller-on-incomplete'])
+    monkeypatch.setattr(run_completion, 'all_attempts_recorded', lambda path: complete)
+    def fake_run(command, **kwargs):
+        events.append(command)
+        return SimpleNamespace(returncode=1 if command[0] == 'tmux' else 0)
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    monkeypatch.setattr(time, 'sleep', lambda seconds: events.append(('sleep', seconds)))
+    runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts/watch_pilot.py'))
+    assert ('sudo' in events[-1]) is complete
+    assert len(events) == (4 if complete else 2)
