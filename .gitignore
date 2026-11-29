@@ -34,3 +34,6 @@ __pycache__/
 # Downloaded task inputs and desktop metadata
 cache/
 .DS_Store
+
+# Local direct-Bedrock credential; never publish
+.env.bedrock

@@ -145,3 +145,17 @@ Resume operations prepared and tested:
 Forty focused tests passed for frozen methods, resume preservation, cumulative
 budget accounting, permanent-budget failure handling and cleanup. Frozen method
 source hashes remain intact. No resume has launched at this update.
+
+## Direct Bedrock preflight: account access blocked
+
+The user authorized a two-GPU resume only with the same model and methods.
+The latest us-east-1 preflight requested `us.anthropic.claude-opus-5-5`,
+`computer_20251124`, and the original beta header. Bedrock returned HTTP 403:
+`anthropic.claude-opus-5-5 is not available for this account.` This supersedes
+the earlier authentication-error diagnosis for the saved credential. Exact-model
+account access is still unverified/denied; no alternative model was selected.
+No GPU or worker was started for this preflight. Completed results and caches
+remain intact; 459 attempts are pending. Resume needs access to this exact model
+on the authorized endpoint. Two-GPU launch controls have not yet been deployed.
+The local `.env.bedrock` is mode 0600 and explicitly Git-ignored; it is never
+part of published artifacts.
