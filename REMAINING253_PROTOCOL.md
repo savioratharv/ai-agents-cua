@@ -214,3 +214,9 @@ Two L40S containers were observed cold-starting under one deployment, visible
 to the controller's cleanup credentials. The completion watcher, both-GPU/worker
 deadline, controller shutdown deadline and per-GPU sampler were all active.
 Compact evidence syncing resumed. Startup verification is not a completed result.
+
+Post-start verification: both GPU containers ready, exactly 16 running
+t3.medium workers, and fresh action logs from all three methods (five resumed
+attempts at that check). Zero new agent errors or runner errors. Completion
+watcher and both shutdown timers remained active. Startup GPU samples precede
+most inference work and are not evidence of sustained utilization.
