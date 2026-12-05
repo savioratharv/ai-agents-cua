@@ -8,7 +8,9 @@
 
 **The question:** *how much of the gap between "9B alone" and "Opus alone" does occasional help close, and at what cost* in Opus calls, dollars and screenshots sent to the cloud?
 
-> **Status (2026-11-25):** work in progress. The numbers below come from a dev set. The held-out confirmation run (G5) hasn't been run yet, so treat the dev-set gains as optimistic.
+> **Status (2026-11-28):** work in progress.
+> - **G5 is retired:** final numbers come from runs on the full proxy-free set, 310 tasks. Holo alone scores 56.0% on it at 60 steps (`full-holo60`).
+> - **Most arm results below come from the 57-task dev set.** The arms were tuned on it, so treat those gains as optimistic.
 >
 > - **Operating rules and setup:** [AGENTS.md](AGENTS.md).
 > - **Per-attempt results** behind every table: `results/<run>/summary.jsonl`.
@@ -37,7 +39,7 @@ The work is split into gates. Each has a cost estimate and a stop rule.
 | G2 | Holo alone, 100 tasks × 2. Success rate, noise floor, and which logged signals come before a failure. | done |
 | G3 | Opus alone on every task Holo failed at least once. Go/no-go: are there ≥10 tasks Holo always fails that Opus solves? | done: 26.8, go |
 | G4 | Routing strategies ("arms") on a 57-task dev set, paired with Holo alone on the same seeds. | phase 1, follow-ups, and the full dev set at 60 steps done |
-| G5 | Best arm vs Holo alone on 100 held-out tasks (`tasks/g5_heldout.json`, frozen before any run). This is the number to report. | not run |
+| G5 | Planned: best arm vs Holo alone on 100 held-out tasks (`tasks/g5_heldout.json`). Replaced on 2026-11-28 by runs on the full proxy-free set (`tasks/full.json`, 310 tasks), which includes those 100. | retired; Holo alone on the full set done |
 
 ## Results
 
@@ -376,10 +378,121 @@ The bounds below use each task's own costs: logged Opus spend, GPU split by Holo
 
 **Caveats:**
 - **Opus alone isn't paired:** its figure is one G3 run at 30 steps, so it doesn't share the runs' seeds.
-- **The dev set flatters the arms:** it was chosen to stress Holo (27 of 57 are headroom tasks), and the arms were tuned on it. G5, on held-out tasks, is still the number to report.
+- **The dev set flatters the arms:** it was chosen to stress Holo (27 of 57 are headroom tasks), and the arms were tuned on it. The full proxy-free set (310 tasks, which replaces G5) gives the numbers to report.
 - **Opus's plans vary:** the gap-set reruns moved by about 5 points.
 
 **Regenerate:** `python scripts/g4_report.py g4 g4-dev60` and `python scripts/gate_report.py g4-dev60:plan_stall_check g4-dev60:plan_stall`.
+
+### Live: Kimi K3.1 Pro alone (`g4-kimi-px`, 57 dev tasks × 1, 30 steps)
+
+**Setup:**
+- **Model:** Kimi K3.1 Pro, an open-weight 2.8T mixture-of-experts model with 104B parameters active. It ran on Fireworks serverless at $2 / $0.20 cached / $10 per million tokens.
+- **Harness:** a whole agent with `--agent api`, using Holo's prompt, tools and screenshot window (the step-0 screenshot plus the latest five). Screenshots are 1280×720, with pixel coordinates and the provider's default sampling.
+- **Runs:** one repeat, like Opus alone. No GPU.
+
+| On the 57 dev tasks | Mean score | All-in per attempt | Per success | Model calls per attempt | Minutes per attempt |
+|---|---|---|---|---|---|
+| Holo alone (G4, × 2) | 36.8% | ~$0.033 | ~$0.09 | 20.5 | 7.0 |
+| Holo + Opus plan + stall advice, 60 steps (`g4-dev60`, × 2) | 77.5% | $0.071 | $0.091 | 23.2 + 1.7 | 7.7 |
+| **Kimi alone (`g4-kimi-px`)** | **73.7%** (41/57 passes) | **~$0.32** | **~$0.43** | **16.3** | **5.4** |
+| Opus alone (G3) | 96.2% (53/57 passes) | ~$0.17 | ~$0.17 | 8.4 | 3.7 |
+
+- **Success:** Kimi alone lands near Holo with Opus help, and below Opus alone.
+  - Against Opus alone: 2 tasks only Kimi passed, 14 only Opus passed, p = 0.004.
+  - **Strong:** tasks Holo always passes (1.00), Impress (0.86, vs 0.50 for plan_stall).
+  - **Weak:** GIMP (0.33), and impossible tasks (4 of 7; it ran out of steps on the other 3).
+  - **Failures:** 16 in all. 11 at the step cap and 5 false "done"; 12 of the 16 are on headroom tasks.
+- **Cost:** about 31¢ per attempt in Kimi tokens. That's about 2× Opus alone and 4.4× Holo + Opus help.
+  - **Input is 85% of it:** 8.8k tokens per call, mostly the screenshots in the window.
+  - **Little caching:** only 10% of input was cached, because the sliding window changes the prompt every step.
+  - **No batching:** Kimi took one action per call, where Opus batched actions and averaged 8.4 calls per attempt.
+- **What it would take to compete on cost:** the harness, not the model.
+  - A shorter screenshot window would roughly halve the input; that's untested.
+  - Kimi as the advisor in place of Opus, with Holo still acting, would cost about 1.5–2¢ per plan or advice call. That's similar to Opus, with an open-weight model.
+
+**A first run measured a harness bug instead (`g4-kimi`):**
+- **What happened:** Kimi was asked for 0–1000 coordinates there. On a single screenshot it complied, but inside attempts it answered in image pixels about half the time (13 of 28 menu-bar clicks). Those clicks missed, so 26 of its 29 failures were step-cap loops of repeated clicks.
+- **Its score:** 49.1% at $0.45 per attempt.
+- **The fix:** the pixel-coordinate preset (`pixel_coords`) beat it on 14 tasks and lost 1 (p = 0.001).
+- **Lesson:** probe a model's coordinate convention inside a running attempt, not on one screenshot.
+
+**Caveats:**
+- **One repeat:** with 57 attempts, expect about ±6 points.
+- **Not paired with Opus alone.**
+- **No reasoning carried over:** like Holo, Kimi's reasoning isn't passed from step to step. A model trained to keep it may do better with it.
+
+**Costs:**
+- **Kimi:** $17.72 for `g4-kimi-px` and $25.46 for `g4-kimi`.
+- **AWS:** about $1 each, including the controller.
+- **Clicking probes:** about $0.25 of Kimi and $0.02 of MiniMax M3.1 Flash, which was probed first and dropped. Its clicks missed by a median 152 px.
+
+### Live: Holo alone on the full proxy-free set (`full-holo60`, 310 tasks × 1, 60 steps)
+
+**Setup:**
+- **Tasks:** `tasks/full.json`, built by `tasks/make_full.py`.
+  - Every task in `pool.json` except `30e3e107`, whose checker crashes.
+  - `pool.json` is OSWorld-Verified's `test_all` at commit `5123bfd`, minus the 49 tasks that need a web proxy and the 8 that need Google Drive.
+  - That leaves 310 tasks, 26 of them infeasible. They include every G2 task except `30e3e107`, all G4 tasks, and the 100 G5 held-out tasks.
+- **Agent:** Holo alone, through the router's `base` arm. 60 steps (the `plan_stall` cap), one repeat, `--seed-key g4`.
+  - Routing runs on this set with `--seed-key g4` pair with it on (task, repeat 1).
+
+| On the full proxy-free set | Mean score | Passes |
+|---|---|---|
+| **All scored tasks (309)** | **56.0%** | **170 (55.0%)** |
+| Feasible tasks (283) | 57.9% | 161 |
+| Infeasible tasks (26) | 34.6% | 9 |
+
+| App | Tasks | Mean score |
+|---|---|---|
+| os | 24 | 75% |
+| thunderbird | 15 | 73% |
+| chrome | 17 | 71% |
+| vs_code | 21 | 67% |
+| gimp | 26 | 65% |
+| libreoffice_impress | 47 | 60% |
+| libreoffice_writer | 23 | 57% |
+| vlc | 17 | 53% |
+| libreoffice_calc | 46 | 50% |
+| multi_apps | 73 | 38% |
+
+- **How attempts ended:**
+  - **Claimed done:** 260 attempts. 161 passed; the other 99 were false "done" claims, 38% of all claims.
+  - **Hit the 60-step cap:** 37 attempts; none passed.
+  - **Gave up (`FAIL`):** 12 attempts; 9 of them were correct calls on infeasible tasks.
+- **The second 30 steps add little for Holo alone:**
+  - Only 9 of the 170 passes took more than 30 steps.
+  - Holo either finishes early (median 13 steps) or loops: 72 attempts went past 30 steps, and only those 9 passed.
+- **Consistency with earlier runs:**
+  - **G2's tasks:** on the 98 that both runs scored, this run and `g2-holo` repeat 1 (30 steps) each passed 54; 6 tasks flipped each way.
+  - **G4 dev set:** 38.6%, against 36.8% for G4's Holo alone at 30 steps.
+    - Paired with G4's repeat 1 (same seeds): 8 tasks passed only here, 3 only there (p = 0.23).
+    - `plan_stall` at 60 steps passed 44 of the same 57 tasks (repeat 1): 25 only `plan_stall`, 3 only Holo alone.
+  - **G5's 100 held-out tasks (99 scored):** 51.5%.
+- **Caveats:**
+  - **One repeat:** about ±5.5 points (95%) on the overall rate. Holo flips about 1 task in 5 between runs (G2), so compare routing arms with it paired by task (McNemar), not by raw rates.
+  - **Not the official OSWorld-Verified score:**
+    - It leaves out 58 tasks: proxy, Google Drive, and the broken checker.
+    - It uses our prompt and tools for Holo; H Company's own agent prompt and runtime aren't published.
+  - **One attempt unscored:** `b4f95342` (chrome) is an `eval_error`. Its checker couldn't reach Recreation.gov after 3 tries.
+- **Cost:** about $11.30 all-in, or 3.6¢ per attempt.
+  - **GPU:** about 1.65 h × $3.95 = $6.50, over two launches.
+  - **VMs:** about $4.50. Scored attempts logged 38 VM-hours (17 on-demand, 21 spot). The voided attempts and VM boots add an estimated 3–5 hours.
+  - **Controller:** about $0.30.
+
+**A server stall stopped the first launch. It doesn't affect any score.**
+- **The stall:** at 23:02 UTC, the Modal endpoint stopped answering for about 2.5 minutes while vLLM sat idle. Requests came back as HTTP 408 after 120 s.
+- **How it ended the launch:**
+  - Model calls gave up after 4 retries, about 75 s of backoff, so all 34 attempts in progress were voided together.
+  - The runner then stopped on its 10-voids-in-a-row rule, with 97 attempts scored.
+  - Voided attempts aren't scored. These 34 were rerun from scratch, on the same seeds.
+- **Before the stall:** 214 of the first launch's HTTP requests had already returned 408, and another 159 failed during the stall (373 of 2,814 in all, counting retries).
+  - `g4-dev60` had no 408s in 5,239 requests on the same server setup, so the cause looks to be on Modal's side.
+- **After the resume:** 4,634 requests with no 408s.
+- **Fixes:**
+  - **Longer retries:** model calls now retry 8 times, about 5 minutes of backoff in total, with an offline test.
+  - **Watcher:** `scripts/watch_run.sh` now reads only the log written since the latest launch.
+    - The resumed runner appends to the same log, and the watcher had matched the first launch's `finished:` line and stopped the GPU.
+    - It was redeployed within a minute, while the runner was still waiting for the model, so no attempt was lost.
 
 ### Costs so far
 
@@ -395,6 +508,8 @@ The bounds below use each task's own costs: logged Opus spend, GPU split by Holo
 | Opus checks every done claim (`g4-check60`) | $4.61 | ~$3 |
 | Aborted misconfigured launch (`g4-check60-noplan`) | $1.29 | ~$2 |
 | Full dev set at 60 steps, two arms (`g4-dev60`) | $13.86 | ~$8.30 (GPU $4.80, VMs $3.30, controller $0.20) |
+| Kimi K3.1 Pro alone (`g4-kimi`, `g4-kimi-px`) and clicking probes | — | ~$2 AWS, plus $43.45 Kimi and $0.02 MiniMax (Fireworks) |
+| Holo alone, full proxy-free set, 310 tasks (`full-holo60`) | — | ~$11.30 (GPU $6.50, VMs ~$4.50, controller $0.30) |
 
 - **Per Holo attempt, GPU and VMs:**
   - about 3.5¢ when a run keeps the GPU busy: in `g4-dev60`, 2.1¢ GPU and 1.5¢ VMs;
@@ -421,12 +536,18 @@ The bounds below use each task's own costs: logged Opus spend, GPU split by Holo
    - **`--check-style reopen` can wait:** in `g4-dev60` the check arm was beaten on cost by a plain mix of plan_stall and Opus alone.
 
    When comparing edits that don't touch planning, hold the Opus plan fixed per task, so plan sampling doesn't add noise.
-3. **G5:** Holo alone vs the best arm (currently `plan_stall`, 60 steps, or a task router if one is built) vs Opus alone, on the 100 held-out tasks.
-4. **Not run yet:**
+3. **The full proxy-free set (replaces G5):**
+   - **Done:** Holo alone (`full-holo60`, 56.0%).
+   - **Next:** the best arm (currently `plan_stall` at 60 steps, or a task router if one is built) and Opus alone, on the same 310 tasks with `--seed-key g4`, paired with Holo alone.
+   - **Rough cost:** `plan_stall` about $22, at 7¢ per attempt; Opus alone about $50, at 16¢.
+   - **Blocked on Opus:** both need Opus, and the CMU gateway key is at its $100 cap, returning 429.
+4. **Kimi as the advisor:** Holo acts, and Kimi K3.1 Pro writes the plan and stall advice in place of Opus.
+   - This tests whether the help needs a closed model. It's also the way forward while the Opus gateway budget is spent.
+   - Kimi alone reached 73.7% at about 32¢ per attempt. As an advisor it would cost about 1.5–2¢ per call.
+5. **Not run yet:**
    - the random-escalation control for the stall arm;
-   - an open-weight advisor (Kimi-K3.1-Pro via Sail) in place of Opus, which tests whether the help needs a closed model;
    - an `ask_advisor` tool, so Holo decides when to ask.
-5. **A structured edit ledger.** For each harness change, record the root cause, the edit, the tasks it should fix and the tasks it actually fixed. Use it to pick targeted evaluations. This is a cheap, human-reviewed version of automated harness optimization; the full automated loop would cost about 10× our budget.
+6. **A structured edit ledger.** For each harness change, record the root cause, the edit, the tasks it should fix and the tasks it actually fixed. Use it to pick targeted evaluations. This is a cheap, human-reviewed version of automated harness optimization; the full automated loop would cost about 10× our budget.
 
 ## Repository layout
 
@@ -436,6 +557,7 @@ harness/
   opus_agent.py    Opus 5.5 alone, Anthropic computer-use tool (G3 upper bound)
   router.py        G4 arms: base, verify, plan, stall, random, plan_stall, plan_stall_gate (done gate + Opus takeover), plan_stall_check (Opus checks every claim)
   decider.py       the done gate: one Gemini Decision 1 call per done claim via OpenRouter (shared with the offline pilot)
+  api_agent.py     a hosted model alone (--agent api), e.g. Kimi K3.1 Pro on Fireworks: Holo's harness, priced per call
   uimate.py        UI-Mate-9B in its own agent (G1)
   runner.py        many VMs at once: queue, spot/on-demand slots, void and re-queue, resume, paired seeds
   llm.py           vLLM client with the shared output limits; aws_spot.py: spot launches without editing OSWorld
@@ -450,7 +572,7 @@ scripts/
   probe_hold.py    replay a logged attempt to a step and sample Holo with and without the `hold` option
   decider_offline.py   offline test of decision models (OpenRouter) as a router, on logged runs
   gate_report.py   takeover arms (gate / check) vs the same tasks without them, paired
-tasks/             frozen task lists (*.json) and the seeded scripts that built them (make_*.py)
+tasks/             frozen task lists (*.json) and the seeded scripts that built them (make_*.py); full.json = the 310-task full set
 results/<run>/summary.jsonl   one line per attempt: task, arm, repeat, score, steps, end, timings, Opus usage
 tests/test_offline.py         offline tests (no VM, no network)
 third_party/ui_mate/          UI-Mate's agent code, vendored unmodified (Apache-2.0)

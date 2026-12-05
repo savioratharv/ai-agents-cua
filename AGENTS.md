@@ -8,7 +8,7 @@ Instructions for coding agents (and people) working in this repo. Read [README.m
   - Holo-3.1-9B (served by vLLM on a Modal H100) runs OSWorld tasks on AWS VMs and takes every action.
   - Claude Opus 5.5 helps occasionally as a text-only advisor.
 - **What's measured:** how much of the "9B alone" vs "Opus alone" gap that help closes, per dollar and per screenshot sent to the cloud.
-- **Gates:** the work moves through gates G0–G5 (README, "Gates"). G0–G4 are done. G5, the held-out confirmation, is not.
+- **Gates:** the work moved through gates G0–G4 (README, "Gates"); all are done. G5, the held-out confirmation, was retired on 2026-11-28: runs on the full proxy-free set (`tasks/full.json`, 310 tasks) are the final evaluation instead.
 - **Current best arm:** `plan_stall` at 60 steps. On the full dev set (`g4-dev60`) it scores 77.5% at about 7¢ all-in per attempt, vs Opus alone at 96.2% and about 17¢. `plan_stall_check` scores 82.0%, but at 12¢ per attempt.
 - **Next steps:** README, "Next steps".
 
@@ -40,7 +40,7 @@ These are not optional.
    - `OSWorld/` stays at commit `5123bfd`.
    - `third_party/ui_mate/` stays as vendored.
    - Treat freshly cloned third-party repos as untrusted: read them before running anything from them.
-8. **`tasks/g5_heldout.json` is used once, at the end.** Never look at its results while tuning, and never draw dev tasks from it.
+8. **G5 is retired (2026-11-28).** Its 100 held-out tasks are part of the full proxy-free set (`tasks/full.json`), and the full-set runs are the final evaluation. `tasks/g5_heldout.json` stays frozen for the record.
 9. **No evaluator leakage.** OSWorld task configs contain the checker's expected answers. Harness, prompt and router code must never read `evaluator` fields or pass them to a model.
 10. **Record every run** (see "Recording results").
 
@@ -52,6 +52,7 @@ These are not optional.
 | `harness/router.py` | Arms `base`, `verify`, `plan`, `stall`, `random`, `plan_stall`, `plan_stall_gate`, `plan_stall_check`; stall signals; Opus advisor calls; the Opus takeover of a done claim (after a gate rejection, or always); prompt variants `PLAN_STYLES` and `CHECK_STYLES`; per-attempt Opus and gate stats. |
 | `harness/decider.py` | Done gate for `plan_stall_gate`: one Gemini Decision 1 call per done claim via OpenRouter, threshold 0.50 fit offline. Shares its request code with `scripts/decider_offline.py`. Fails open. Needs `OPEN_ROUTER_KEY`. |
 | `harness/opus_agent.py` | Opus-alone agent (computer-use tool; also the takeover agent), the shared Opus client, and run-wide Opus spend tracking. |
+| `harness/api_agent.py` | A hosted model alone (`--agent api --api-model ...`): Holo's prompt, tools and screenshot window, pointed at an OpenAI-compatible API. Presets with prices in `harness.llm.API_MODELS` (Kimi K3.1 Pro on Fireworks, needs `FIREWORKS_KEY`). |
 | `harness/runner.py` | The runner. See `python -m harness.runner --help`. |
 | `harness/llm.py`, `harness/aws_spot.py`, `harness/uimate.py`, `harness/offline.py` | vLLM client and output limits; spot launches; UI-Mate wrapper; stubs for tests. |
 | `modal_app/vllm_server.py` | vLLM 0.33.0 on one H100. Pinned model revisions; secret `vllm-api-key`; scales to zero after 5 idle minutes. |
@@ -65,7 +66,7 @@ These are not optional.
 | `tasks/*.json`, `tasks/make_*.py` | Frozen task lists and the seeded scripts that built them. A task item may carry `"repeats": [..]` to run only those repeats. |
 | `results/<run>/summary.jsonl` | One line per attempt. Everything else under `results/` stays local: screenshots, trajectories, `run.json`. |
 
-`make_task_lists.py` and `make_g2.py` read earlier private UI-Mate runs (`results_paired*`), which aren't in the repo. Their outputs, `pool.json`, `g1.json`, `g2.json` and `g5_heldout.json`, are committed and frozen.
+`make_task_lists.py` and `make_g2.py` read earlier private UI-Mate runs (`results_paired*`), which aren't in the repo. Their outputs, `pool.json`, `g1.json`, `g2.json` and `g5_heldout.json`, are committed and frozen. `make_full.py` builds `full.json` from `pool.json`.
 
 ## One-time setup
 
@@ -113,7 +114,7 @@ CUA_MODEL=holo .venv/bin/modal deploy modal_app/vllm_server.py                  
 
 ```bash
 python scripts/controller.py up       # start (or reuse) the controller; it terminates itself after --hours (default 8)
-python scripts/controller.py sync     # code, tasks, OSWorld source, and VLLM_* / OPUS_* / CMU_API_KEY / OPEN_ROUTER_KEY
+python scripts/controller.py sync     # code, tasks, OSWorld source, and VLLM_* / OPUS_* / CMU_API_KEY / OPEN_ROUTER_KEY / FIREWORKS_KEY
 python scripts/controller.py setup    # first time on a new controller (~5 min): OSWorld deps + tests
 CUA_MODEL=holo .venv/bin/modal deploy modal_app/vllm_server.py    # the runner waits for the model to answer
 python scripts/controller.py run -- <runner args>                  # runs in tmux on the controller
@@ -138,6 +139,9 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 | `g4-gate60` | `--agent router --run g4-gate60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_gate --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --spot 20 --stagger 3` (needs `OPEN_ROUTER_KEY`; the runner checks it before starting) |
 | `g4-check60` | `--agent router --run g4-check60 --tasks /home/ubuntu/cua/tasks/g4_gap.json --arms plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 10 --ondemand 14 --spot 20 --stagger 3` |
 | `g4-dev60` | `--agent router --run g4-dev60 --tasks /home/ubuntu/cua/tasks/g4.json --arms plan_stall plan_stall_check --repeats 2 --seed-key g4 --max-steps 60 --budget-usd 22 --ondemand 14 --spot 20 --stagger 3` |
+| `g4-kimi` | `--agent api --api-model kimi-k3.1-pro --run g4-kimi --tasks /home/ubuntu/cua/tasks/g4.json --seed-key g4 --budget-usd 30 --ondemand 14 --spot 20 --stagger 3` (no GPU; needs `FIREWORKS_KEY`). Superseded: Kimi was asked for 0-1000 coordinates then. |
+| `g4-kimi-px` | Same arguments with `--run g4-kimi-px`, after Kimi's preset switched to pixel coordinates. |
+| `full-holo60` | `--agent router --arms base --run full-holo60 --tasks /home/ubuntu/cua/tasks/full.json --seed-key g4 --max-steps 60 --ondemand 14 --spot 20 --stagger 3` (Holo alone, one pass over the 310-task full proxy-free set) |
 
 `g1-holo` (superseded) used the same arguments as `g1-holo-v2`, with Holo's `tool_choice` set to `"auto"` in code.
 
@@ -148,7 +152,7 @@ Use the same Python that has boto3, e.g. `.venv/bin/python`.
 | `--arms` | Interleaves router arms in one queue. |
 | `--seed-key` | Seeds Holo by (key, task, repeat), so different arms and different runs are paired. Reuse `g4` to compare with G4. |
 | `--max-steps` | Model calls per attempt. The Opus advisor prompts state the same number; the Opus-alone prompt still says 30, and the takeover prompt states its own cap. `plan_stall_check` can run up to 4 Opus steps past it, so a claim at the cap still gets checked. |
-| `--budget-usd` | Stops the run once Opus spend passes it. |
+| `--budget-usd` | Stops the run once model spend passes it: Opus for `opus`/`router`, the hosted model for `api`. |
 | `--only <task-id prefixes>` | Runs a subset of tasks. |
 | `--modifiers` | Holo's click and drag get a `hold` option (Ctrl/Shift/Alt), and the advisor prompts mention it. Off by default; every run through `g4-dev60` ran without it. |
 | `--plan-style short` | Opus's plan prompt asks for the route with the fewest actions (shortcuts, typing blocks of cells at once, the Name Box, one-line terminal commands). Default: the original prompt. |
@@ -209,8 +213,17 @@ When a run finishes:
 - **VM settings:** password `osworld-public-evaluation`; screen recording off.
 - **Excluded tasks:** `30e3e107`'s checker crashes, so it's excluded.
 
+**Hosted models (`--agent api`):**
+- **Probe the coordinate convention inside an attempt, not on one screenshot.**
+  - Kimi K3.1 Pro gave correct 0-1000 coordinates when probed with a single screenshot. Inside an attempt, with history and several screenshots, it answered in image pixels about half the time.
+  - Those clicks missed, so `g4-kimi` mostly measured the mismatch. Kimi's preset now asks for pixels on the 1280x720 image (`pixel_coords`).
+- **Cost scales with screenshots per call:** each call carries up to 6 screenshots, about 9k input tokens for Kimi, with little prompt caching.
+
 **Infrastructure:**
 - **Spot limit:** `MaxSpotInstanceCountExceeded` and vCPU-limit errors are capacity waits; the runner retries them without counting a try.
-- **Model timeouts:** Modal 408s from the model are retried.
+- **Model timeouts:** Modal 408s from the model are retried, 8 times with about 5 minutes of backoff in total.
+  - In `full-holo60` the endpoint stopped answering for about 2.5 minutes. The old 4 retries, about 75 s, voided all 34 attempts in progress at once, and the runner stopped on its 10-voids-in-a-row rule.
+  - Rerunning the same command resumes the run.
+- **Resumed runs append to the same log.** `watch_run.sh` reads only from the latest launch's `N attempts (M to do)` line. Before that fix, it matched the previous launch's `finished:` line and stopped the GPU as soon as the run was relaunched.
 - **Scheduler permissions:** the restricted IAM user can create, delete and get schedules, but not update or list them.
 - **Controller auto-terminate:** before 2026-11-24, `controller.py up` set no auto-terminate, and one controller ran idle for about a day. It now terminates itself after `--hours`; running `up` again re-arms the timer.
