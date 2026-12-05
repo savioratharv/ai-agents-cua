@@ -16,6 +16,7 @@ traj.jsonl, step_*.png} and <out>/<run>/summary.jsonl. Attempts with result.json
 
     python -m harness.runner --agent holo --run g1-holo --repeats 2 --ondemand 14 --spot 23
     python -m harness.runner --agent stub --env fake --run test --ondemand 2 --spot 1     # offline
+    python -m harness.runner --agent api --api-model kimi-k3.1-pro --run k --tasks tasks/g4.json   # hosted model alone
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(1, str(ROOT / "OSWorld"))
 
-from harness.llm import CallLog, ModelUnavailable, make_client  # noqa: E402
+from harness.llm import API_MODELS, CallLog, ModelUnavailable, make_client  # noqa: E402
 
 log = logging.getLogger("runner")
 MAX_TRIES = 3
@@ -169,6 +170,11 @@ class Runner:
         if kind == "stub":
             from harness.offline import StubAgent
             return StubAgent()
+        if kind == "api":
+            from harness.api_agent import make_api_agent
+            agent = make_api_agent(self.args.api_model, calls)
+            agent.seed = seed
+            return agent
         if kind not in ("opus", "router"):
             client = make_client(self.args.base_url)
         if kind == "holo":
@@ -251,6 +257,7 @@ class Runner:
         t_end = time.time()
         return {"task": a.task, "domain": a.domain, "repeat": a.repeat, "agent": self.args.agent, "run": self.args.run,
                 "arm": a.arm, **({"router": agent.stats} if hasattr(agent, "stats") else {}),
+                **({"usd": round(agent.usd, 6)} if self.args.agent == "api" else {}),
                 "score": float(score), "steps": steps, "status": "done",
                 "end": "DONE" if last == "DONE" else "FAIL" if last == "FAIL" else "cap" if steps >= self.args.max_steps else "other",
                 "parse_failures": getattr(agent, "parse_failures", None), "slot": slot, "tries": a.tries + 1,
@@ -363,6 +370,12 @@ class Runner:
         if todo and "plan_stall_gate" in (self.args.arms or []) and self.args.env == "aws":
             from harness.decider import api_key, check_key
             log.info("OpenRouter key OK for the done gate (limit remaining: %s)", check_key(api_key()))
+        if self.args.agent == "api":
+            spec = API_MODELS.get(self.args.api_model or "")
+            if spec is None:
+                raise SystemExit(f"--agent api needs --api-model, one of {sorted(API_MODELS)}")
+            if todo and self.args.env == "aws" and not os.environ.get(spec["key_env"]):
+                raise SystemExit(f"--api-model {self.args.api_model} needs {spec['key_env']} in the environment")
         if todo and self.args.agent in ("holo", "uimate", "router"):
             wait_for_model(self.args.base_url or os.environ["VLLM_BASE_URL"], os.environ["VLLM_API_KEY"])
         threads = []
@@ -375,10 +388,12 @@ class Runner:
             stopped_at = None
             while any(t.is_alive() for t in threads):
                 time.sleep(1)
-                if self.args.agent in ("opus", "router") and not self.stop.is_set():
+                if self.args.agent in ("opus", "router", "api") and not self.stop.is_set():
+                    from harness.llm import API_SPEND
                     from harness.opus_agent import SPEND
-                    if SPEND["usd"] > self.args.budget_usd:
-                        log.warning("Opus spend $%.2f passed the $%.0f budget; stopping", SPEND["usd"], self.args.budget_usd)
+                    spend = API_SPEND if self.args.agent == "api" else SPEND
+                    if spend["usd"] > self.args.budget_usd:
+                        log.warning("model spend $%.2f passed the $%.0f budget; stopping", spend["usd"], self.args.budget_usd)
                         self.stop.set()
                 if self.stop.is_set():
                     stopped_at = stopped_at or time.time()
@@ -399,6 +414,9 @@ class Runner:
         if self.args.agent in ("opus", "router"):
             from harness.opus_agent import SPEND
             log.info("Opus spend: $%.2f over %d calls", SPEND["usd"], SPEND["calls"])
+        if self.args.agent == "api":
+            from harness.llm import API_SPEND
+            log.info("%s spend: $%.4f over %d calls", self.args.api_model, API_SPEND["usd"], API_SPEND["calls"])
         log.info("finished: %s", self.counts)
 
 
@@ -422,7 +440,8 @@ def patch_signal_for_threads() -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--agent", choices=["holo", "uimate", "opus", "router", "stub"], required=True)
+    ap.add_argument("--agent", choices=["holo", "uimate", "opus", "router", "api", "stub"], required=True)
+    ap.add_argument("--api-model", choices=sorted(API_MODELS), help="api: hosted model alone (harness.llm.API_MODELS)")
     ap.add_argument("--arms", nargs="*", help="router: arms to interleave in one queue (harness.router.ARMS)")
     ap.add_argument("--p-random", type=float, default=0.0, help="router arm 'random': advice probability per step")
     ap.add_argument("--seed-key", help="seed Holo by this key instead of the run name (pairs arms across runs)")
@@ -433,7 +452,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--check-style", choices=["default", "reopen"], default="default",
                     help="router plan_stall_check: 'reopen' makes Opus inspect the saved result before ALREADY_COMPLETE")
     ap.add_argument("--effort", choices=["low", "medium", "high"], help="opus: output_config.effort (default: model default)")
-    ap.add_argument("--budget-usd", type=float, default=100.0, help="opus: stop the run once spend passes this")
+    ap.add_argument("--budget-usd", type=float, default=100.0, help="opus/router/api: stop the run once model spend passes this")
     ap.add_argument("--run", required=True, help="run name; also tags the run's VMs")
     ap.add_argument("--tasks", default=str(ROOT / "tasks" / "g1.json"))
     ap.add_argument("--examples", default=str(ROOT / "OSWorld" / "evaluation_examples"))

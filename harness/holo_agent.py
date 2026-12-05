@@ -74,6 +74,25 @@ MODIFIERS = ("ctrl", "shift", "alt")
 HOLD_PROP = {"hold": {"type": "array", "items": {"type": "string", "enum": list(MODIFIERS)},
                       "description": 'Keys held down during the action, e.g. ["ctrl"] to add an item to a selection '
                                      'or ["shift"] to select a range'}}
+COORD_SENTENCE = "Coordinates are integers from 0 to 1000, normalized to the screenshot, with the origin at the top left."
+assert COORD_SENTENCE in SYSTEM_PROMPT
+
+
+def pixel_tools(tools: list[dict], size: tuple[int, int]) -> list[dict]:
+    """The same tools with x/y (and to_x/to_y) described as pixel positions on a `size` screenshot.
+    For hosted models that answer in image pixels whatever the prompt says (Kimi, g4-kimi)."""
+    w, h = size
+    out = json.loads(json.dumps(tools))
+    for t in out:
+        props = t["function"]["parameters"]["properties"]
+        for k, v in props.items():
+            if k in ("x", "to_x"):
+                v["description"] = v["description"].split(" as integer")[0] + f" in pixels on the {w}x{h} screenshot, 0-{w - 1}"
+            elif k in ("y", "to_y"):
+                v["description"] = v["description"].split(" as integer")[0] + f" in pixels on the {w}x{h} screenshot, 0-{h - 1}"
+    return out
+
+
 TOOLS_MODIFIERS = [
     _tool(t["function"]["name"], t["function"]["description"] + ", optionally holding modifier keys",
           {**t["function"]["parameters"]["properties"], **HOLD_PROP}, t["function"]["parameters"]["required"])
@@ -90,6 +109,18 @@ KEY_ALIASES = {"control": "ctrl", "cmd": "ctrl", "command": "ctrl", "return": "e
 def _key(k: str) -> str:
     k = str(k).strip().lower()
     return KEY_ALIASES.get(k, k)
+
+
+def _scaled(png: bytes, size: tuple[int, int] | None) -> bytes:
+    """The screenshot as sent to the model: unchanged, or resized to `size` (hosted models only)."""
+    if not size:
+        return png
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(png)).convert("RGB").resize(size, Image.LANCZOS).save(buf, "PNG")
+    return buf.getvalue()
 
 
 def _hold_keys(hold: Any) -> list[str]:
@@ -114,14 +145,28 @@ def _held(keys: list[str], code: str) -> str:
 
 class HoloAgent:
     def __init__(self, client, log: CallLog, model: str = "holo", screen_size=(1920, 1080),
-                 temperature: float = 0.8, images_to_keep: int = 5, keep_first_image: bool = True,
-                 tool_choice: str = "required", modifiers: bool = False):
+                 temperature: float | None = 0.8, images_to_keep: int = 5, keep_first_image: bool = True,
+                 tool_choice: str = "required", modifiers: bool = False, chat_options: dict | None = None,
+                 image_size: tuple[int, int] | None = None, pixel_coords: bool = False):
         # H's documented setting. With "auto", G1 run 1 showed Holo often ending with a plain-text report
         # instead of calling `answer` (193 of 584 steps), looping until the step cap. A probe on saved
         # screenshots showed "required" leaves its reasoning and tool calls unchanged.
         self.client, self.log, self.model, self.tool_choice = client, log, model, tool_choice
         self.modifiers = modifiers
         self.tools = TOOLS_MODIFIERS if modifiers else TOOLS
+        # Hosted models (harness.api_agent) only: extra chat() arguments (endpoint pricing, sampling) and the size
+        # screenshots are scaled to before sending. Coordinates stay 0-1000, so actions map to the full screen.
+        self.chat_options, self.image_size = dict(chat_options or {}), image_size
+        # pixel_coords: the model gives pixel positions on the image it is sent (image_size), not 0-1000.
+        self.pixel_coords = pixel_coords
+        self.system_prompt = SYSTEM_PROMPT
+        if pixel_coords:
+            assert image_size, "pixel coordinates are relative to the screenshot size sent"
+            self.tools = pixel_tools(self.tools, image_size)
+            self.system_prompt = SYSTEM_PROMPT.replace(COORD_SENTENCE, (
+                f"The screenshot is {image_size[0]}x{image_size[1]} pixels. Coordinates are integer pixel positions "
+                "on it, with the origin at the top left."))
+        self.usd = 0.0  # this agent's API spend (only when chat_options carries a price)
         self.width, self.height = screen_size
         # Screenshot window matches UI-Mate's for parity: step-0 screenshot plus the latest five (6 in all).
         # H recommends at most the last 3; G1 uses the same window for both models instead.
@@ -142,8 +187,9 @@ class HoloAgent:
 
     # -- helpers -------------------------------------------------------------------------------
     def _px(self, x: Any, y: Any) -> tuple[int, int]:
-        fx = min(max(float(x), 0.0), 1000.0) / 1000.0
-        fy = min(max(float(y), 0.0), 1000.0) / 1000.0
+        sx, sy = self.image_size if self.pixel_coords else (1000.0, 1000.0)
+        fx = min(max(float(x), 0.0), sx) / sx
+        fy = min(max(float(y), 0.0), sy) / sy
         return min(round(fx * self.width), self.width - 1), min(round(fy * self.height), self.height - 1)
 
     def _trim_images(self) -> None:
@@ -232,12 +278,12 @@ class HoloAgent:
     # -- OSWorld agent interface ---------------------------------------------------------------
     def predict(self, instruction: str, obs: dict) -> tuple[str, list[str]]:
         if not self.messages:
-            self.messages = [{"role": "system", "content": SYSTEM_PROMPT},
+            self.messages = [{"role": "system", "content": self.system_prompt},
                              {"role": "user", "content": instruction + self.task_suffix}]
         for call_id, result in self.pending_tool_results:
             self.messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
         self.pending_tool_results = []
-        b64 = base64.b64encode(obs["screenshot"]).decode()
+        b64 = base64.b64encode(_scaled(obs["screenshot"], self.image_size)).decode()
         note, self.note = self.note, ""
         self.messages.append({"role": "user", "content": [
             {"type": "text", "text": (f"<advisor>\n{note}\n</advisor>\n" if note else "") + "<observation>\n"},
@@ -247,8 +293,13 @@ class HoloAgent:
         self._trim_images()
         self.turn += 1
         self.finish_call = None
-        resp = chat(self.client, self.log, model=self.model, messages=self.messages, tools=self.tools,
-                    tool_choice=self.tool_choice, temperature=self.temperature, seed=self.seed * 1000 + self.turn)
+        request = dict(model=self.model, messages=self.messages, tools=self.tools, tool_choice=self.tool_choice,
+                       seed=self.seed * 1000 + self.turn)
+        if self.temperature is not None:  # None: the provider's default (hosted models)
+            request["temperature"] = self.temperature
+        resp = chat(self.client, self.log, **{**request, **self.chat_options})
+        if self.log.calls:
+            self.usd += self.log.calls[-1].get("cost_usd") or 0.0
         msg = resp.choices[0].message
         calls = list(msg.tool_calls or [])
         self.messages.append({"role": "assistant", "content": msg.content or "",

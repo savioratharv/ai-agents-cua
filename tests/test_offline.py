@@ -595,3 +595,97 @@ def test_gate_report_keeps_arms_of_one_run_apart(tmp_path):
         gate_report.load("r", tmp_path)  # two arms, none named: refuse rather than merge
     with pytest.raises(SystemExit):
         gate_report.load("r:verify", tmp_path)
+
+
+# -- hosted model alone (--agent api) ------------------------------------------------------------------------
+def test_api_agent_request_cost_and_actions():
+    import base64 as b64
+    import io
+
+    from PIL import Image
+
+    from harness.api_agent import make_api_agent
+    from harness.holo_agent import TOOLS
+    from harness.llm import API_MODELS, API_SPEND
+    fake = FakeClient([_resp(tool_calls=[_call(1, "click", element="OK", x=500, y=500)])])
+    agent = make_api_agent("kimi-k3.1-pro", CallLog(), client=fake)
+    before = API_SPEND["usd"]
+    big = Image.new("RGB", (1920, 1080), "white")
+    buf = io.BytesIO()
+    big.save(buf, "PNG")
+    _, acts = agent.predict("Do T", {"screenshot": buf.getvalue()})
+    req = fake.requests[0]
+    spec = API_MODELS["kimi-k3.1-pro"]
+    assert req["model"] == spec["model"] and req["tool_choice"] == "required"
+    assert [t["function"]["name"] for t in req["tools"]] == [t["function"]["name"] for t in TOOLS]  # pixel-described
+    assert "temperature" not in req and req["max_tokens"] == 8192 and not req.get("extra_body")  # no vLLM parameters
+    obs_msg = [m for m in req["messages"] if m["role"] == "user" and isinstance(m["content"], list)][-1]
+    url = obs_msg["content"][1]["image_url"]["url"]
+    assert Image.open(io.BytesIO(b64.b64decode(url.split(",", 1)[1]))).size == (1280, 720)
+    assert acts == ["import pyautogui; pyautogui.click(750, 750)"]  # pixels on the 1280x720 image -> 1920x1080 screen
+    cost = 100 * spec["price"]["input"] + 20 * spec["price"]["output"]  # the fake usage: 100 in, 20 out
+    assert abs(agent.usd - cost) < 1e-12 and abs(API_SPEND["usd"] - before - cost) < 1e-12
+
+
+def test_holo_request_keeps_vllm_settings():
+    holo = HoloAgent(FakeClient([_resp(tool_calls=[_call(1, "wait")])]), CallLog())
+    holo.predict("T", {"screenshot": png("a")})
+    req = holo.client.requests[0]
+    assert req["temperature"] == 0.8 and req["max_tokens"] == 1536
+    assert req["extra_body"]["thinking_token_budget"] == 1024 and holo.usd == 0.0
+
+
+def test_runner_api_agent_records_cost(tmp_path, monkeypatch):
+    from harness.api_agent import make_api_agent
+    from harness.runner import Runner, build_parser
+    args = build_parser().parse_args([
+        "--agent", "api", "--api-model", "kimi-k3.1-pro", "--run", "k", "--out", str(tmp_path), "--task-limit", "1",
+        "--env", "fake", "--pause", "0", "--wait-after-reset", "0", "--settle", "0", "--stagger", "0"])
+    monkeypatch.setattr(Runner, "make_agent", lambda self, calls, seed, arm: make_api_agent(
+        "kimi-k3.1-pro", calls, client=FakeClient([_resp(tool_calls=[_call(1, "answer", content="done")])])))
+    Runner(args).run()
+    row = json.loads((tmp_path / "k" / "summary.jsonl").read_text())
+    assert row["status"] == "done" and row["end"] == "DONE" and row["usd"] > 0
+    with pytest.raises(SystemExit):
+        Runner(build_parser().parse_args(["--agent", "api", "--run", "k2", "--out", str(tmp_path), "--env", "fake",
+                                          "--task-limit", "1"])).run()  # no --api-model
+
+
+def test_pixel_coords_prompt_tools_and_mapping():
+    from harness.holo_agent import SYSTEM_PROMPT, TOOLS
+    agent = HoloAgent(FakeClient([_resp(tool_calls=[_call(1, "drag", element="e", x=640, y=360, to_x=1279, to_y=719)])]),
+                      CallLog(), image_size=(1280, 720), pixel_coords=True)
+    _, acts = agent.predict("T", {"screenshot": png("a")})
+    req = agent.client.requests[0]
+    system = req["messages"][0]["content"]
+    assert "1280x720 pixels" in system and "0 to 1000" not in system and system != SYSTEM_PROMPT
+    click = next(t for t in req["tools"] if t["function"]["name"] == "click")["function"]["parameters"]["properties"]
+    assert "pixels on the 1280x720 screenshot, 0-1279" in click["x"]["description"]
+    assert "0-719" in click["y"]["description"] and "[0, 1000]" not in click["y"]["description"]
+    assert TOOLS[0]["function"]["parameters"]["properties"]["x"]["description"] == "X coordinate as integer in [0, 1000]"
+    assert acts == ["import pyautogui; pyautogui.moveTo(960, 540); pyautogui.dragTo(1918, 1078, duration=0.5, button='left')"]
+
+
+def test_chat_rides_out_a_run_of_408s(monkeypatch):
+    """A Modal stall returns 408s for minutes; chat keeps retrying instead of voiding the attempt."""
+    import openai
+    from types import SimpleNamespace
+    from harness import llm
+
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    fails = {"left": 6}
+    ok = SimpleNamespace(usage=SimpleNamespace(prompt_tokens=10, completion_tokens=2, prompt_tokens_details=None),
+                         choices=[SimpleNamespace(finish_reason="stop")])
+
+    def create(**request):
+        if fails["left"]:
+            fails["left"] -= 1
+            error = openai.APIStatusError.__new__(openai.APIStatusError)  # no HTTP response object needed
+            error.status_code = 408
+            raise error
+        return ok
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    log = llm.CallLog()
+    assert llm.chat(client, log, model="holo", messages=[]) is ok
+    assert log.calls[-1]["attempt"] == 6

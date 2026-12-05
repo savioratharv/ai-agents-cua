@@ -2,7 +2,7 @@
 
     python scripts/controller.py up        # start it (on-demand t3.xlarge, Ubuntu 24.04), or reuse a running one
                                            # it terminates itself after --hours (default 8); `up` again re-arms that
-    python scripts/controller.py sync      # copy code, task lists and the VLLM_* / OPUS_* / CMU_API_KEY / OPEN_ROUTER_KEY settings
+    python scripts/controller.py sync      # copy code, task lists and the VLLM_* / OPUS_* / CMU_API_KEY / OPEN_ROUTER_KEY / FIREWORKS_KEY settings
     python scripts/controller.py setup     # install OSWorld's requirements (CPU torch) into ~/cua/.venv
     python scripts/controller.py run -- --agent stub --run vmtest --only 2ad9387a   # runner args after --
     python scripts/controller.py status    # runner log tail + running OSWorld VMs
@@ -115,7 +115,7 @@ def cmd_sync(_args) -> None:
     ip = state()["ip"]
     env = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines() if "=" in line)
     remote_env = "".join(f"export {k}={shlex.quote(v.strip())}\n" for k, v in env.items()
-                         if k.startswith(("VLLM_", "OPUS_")) or k in ("CMU_API_KEY", "OPEN_ROUTER_KEY"))
+                         if k.startswith(("VLLM_", "OPUS_")) or k in ("CMU_API_KEY", "OPEN_ROUTER_KEY", "FIREWORKS_KEY"))
     subprocess.run(ssh_cmd(ip, "mkdir -p ~/cua/aws && umask 077 && cat > ~/cua/.env.sh"), input=remote_env.encode(), check=True)
     rsh = " ".join(shlex.quote(c) for c in ssh_cmd(ip)[:-1])
     subprocess.run(["rsync", "-az", "--delete-after", "--relative", "-e", rsh,
